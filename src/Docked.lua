@@ -82,7 +82,9 @@ local function UpdateHint()
         hint:SetText(Kit.BindingGlyph(key, HINT_GLYPH_SIZE, GetBindingText and GetBindingText(key) or key)
             .. " Choose a Set")
     else
-        hint:SetText("Bind Show Gear Sets in Options to choose here")
+        -- No key: Up from New Set is the way back in.
+        hint:Hide()
+        return
     end
     hint:Show()
 end

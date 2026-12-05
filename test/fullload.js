@@ -298,7 +298,7 @@ Press("PADDLEFT")
 expect("side panel: Left from a card hands the gamepad back", DF:IsShown(), false)
 expect("side panel: our D-pad bindings gone", OVERRIDES.PADDUP == nil and OVERRIDES.PAD1 == nil, true)
 expect("side panel: still shown", D:IsShown(), true)
-expect("side panel: hint says how to come back", NS.dockedHint:IsShown() and NS.dockedHint:GetText():find("Bind Show Gear Sets", 1, true) ~= nil, true)
+expect("side panel: no key bound, no hint", NS.dockedHint:IsShown(), false)
 BINDINGS["CLICK GearSetsForGamepadToggle:LeftButton"] = { "PADLTRIGGER-PAD3" }
 ev("UPDATE_BINDINGS")
 expect("side panel: hint shows the key", NS.dockedHint:GetText(), "PADLTRIGGER-PAD3 Choose a Set")
