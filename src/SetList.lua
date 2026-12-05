@@ -37,6 +37,9 @@ local _, ns = ...
 --     onClose = function(),   -- B (and combat, while focused)
 --     backLabel = "Back",     -- optional: B's legend label (default Close)
 --     onLeft = function(),    -- optional: D-pad Left from a card
+--     onRight = function(),   -- optional: D-pad Right from a card
+--     onUpFromFirst = function(), -- optional: D-pad Up from the first card
+--     onRowClick = function(index), -- optional: a card clicked with the mouse
 --     onDownFromLast = function(), -- optional: D-pad Down from the last card
 --                             --   (else it wraps to the first, or Close)
 --     onEquipped = function(set),
@@ -50,9 +53,13 @@ local MAX_SETS = tonumber(rawget(_G, "MAX_EQUIPMENT_SETS_PER_PLAYER")) or 10
 ns.MAX_SETS = MAX_SETS
 -- Blizzard's GearSetButtonTemplate (Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml):
 -- a 169x44 button whose 152x49 card starts 42 in, the icon 36 at 4, the name
--- 98 wide at 55, the tick 23 in from the button's right.
-local ROW_WIDTH, ROW_HEIGHT = 169, 44
+-- 98 wide at 55. Blizzard's tick sits 23 in from the button's right, but
+-- its list stretches the button wider than 169; with a 169 row that put the
+-- tick over the name (seen in game, 2026-12-05). Ours sits at the card's own
+-- right end instead, and the row is as wide as icon and card together.
 local CARD_LEFT, CARD_WIDTH, CARD_HEIGHT = 42, 152, 49
+local ROW_WIDTH, ROW_HEIGHT = CARD_LEFT + CARD_WIDTH, 44
+local TICK_INSET = 12
 local ROW_GAP = 6
 local SAVE_CONFIRM_SECONDS = 5
 ns.ROW_PITCH = ROW_HEIGHT + ROW_GAP
@@ -202,10 +209,15 @@ function List:CreateRow(index)
         Art(texture, atlas, false, r, g, b, a)
         return texture
     end
+    -- All three in BACKGROUND, as in Blizzard's template: the hover art is
+    -- opaque, so in the HIGHLIGHT layer (drawn over everything) it hid the
+    -- name (seen in game, 2026-12-05). It shows and hides with the mouse.
     Card("BACKGROUND", "UI-Character-Info-OutfitCard", 0.15, 0.15, 0.15, 0.7)
-    Card("HIGHLIGHT", "UI-Character-Info-OutfitCard-Hover", 1, 1, 1, 0.1)
+    row.hoverArt = Card("BACKGROUND", "UI-Character-Info-OutfitCard-Hover", 1, 1, 1, 0.1)
+    row.hoverArt:SetDrawLayer("BACKGROUND", 1)
+    row.hoverArt:Hide()
     row.selectedArt = Card("BACKGROUND", "UI-Character-Info-OutfitCard-Selected", 1, 0.82, 0, 0.25)
-    row.selectedArt:SetDrawLayer("BACKGROUND", 1)
+    row.selectedArt:SetDrawLayer("BACKGROUND", 2)
     row.selectedArt:Hide()
 
     row.icon = row:CreateTexture(nil, "ARTWORK", nil, -1)
@@ -216,7 +228,7 @@ function List:CreateRow(index)
     Art(iconFrame, "UI-Character-Info-OutfitIcon-Frame", true)
 
     row.check = row:CreateTexture(nil, "BORDER")
-    row.check:SetPoint("RIGHT", row, "RIGHT", -23, 0)
+    row.check:SetPoint("RIGHT", row, "RIGHT", -TICK_INSET, 0)
     if not Art(row.check, "UI-Character-Info-Icon-Tick", true) then
         row.check:SetSize(20, 20)
         row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
@@ -232,11 +244,24 @@ function List:CreateRow(index)
         if not row.set then return end
         Play("IG_MAINMENU_OPTION_CHECKBOX_ON")
         self:Select(index)
+        -- The gamepad follows the mouse: the host may hand the list the
+        -- gamepad, and the chevron moves to the clicked card.
+        if self.opts.onRowClick then self.opts.onRowClick(index) end
+        if self.nav.active and self.nav.index ~= index then
+            self.nav.index = index
+            self.nav:Update()
+        end
     end)
     row:SetScript("OnDoubleClick", function() self:Equip(row.set) end)
     row:SetScript("OnDragStart", function() ns.PickupSet(row.set) end)
-    row:SetScript("OnEnter", ShowTooltip)
-    row:SetScript("OnLeave", ns.HideTooltip)
+    row:SetScript("OnEnter", function()
+        row.hoverArt:Show()
+        ShowTooltip(row)
+    end)
+    row:SetScript("OnLeave", function()
+        row.hoverArt:Hide()
+        ns.HideTooltip()
+    end)
 
     -- What A presses on this card: equip it now.
     row.equipControl = CreateFrame("Button", nil, row)
@@ -424,6 +449,12 @@ function ns.CreateSetList(opts)
         if index then
             if key == "PADDLEFT" and opts.onLeft then
                 opts.onLeft()
+                return true
+            elseif key == "PADDRIGHT" and opts.onRight then
+                opts.onRight()
+                return true
+            elseif key == "PADDUP" and index == 1 and opts.onUpFromFirst then
+                opts.onUpFromFirst()
                 return true
             elseif key == "PADDDOWN" and index == list.count and opts.onDownFromLast then
                 opts.onDownFromLast()

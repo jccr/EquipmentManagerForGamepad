@@ -100,8 +100,12 @@ list = ns.CreateSetList({
     backLabel = ns.GameString("BACK", "Back"),
     onClose = function() Release() end,
     onLeft = function() Release() end,
-    -- Down past the last set: to New Set, which is Blizzard's (see Release).
+    -- Left, Up from the first set and Down from the last hand the gamepad
+    -- back (see Release). Right stays on the set.
     onDownFromLast = function() Release() end,
+    onUpFromFirst = function() Release() end,
+    -- Clicking a set gives the list the gamepad, on that set.
+    onRowClick = function(index) Focus(index) end,
     -- The bind prompt takes the gamepad while it's up; the list gets it
     -- back on the same set if the tab is still open.
     onBind = function(set)

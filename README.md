@@ -20,11 +20,11 @@ of its own anywhere else. For World of Warcraft (WoW Forever client).
     Action Bar" works.
   - **B** closes, or goes back to the Character window.
 - **In the Equipment Manager tab.** Open the tab with the gamepad and your
-  sets fill it, ready for the D-pad. New Set, under the list, is the
-  game's own: from New Set, D-pad Up brings you back to your sets. D-pad Left from a
-  set, or B, goes back to the Character window, and your Show Gear Sets key
-  comes back to the list. LB/RB switch tabs as usual, and the panel
-  goes with the tab.
+  sets fill it, ready for the D-pad. Moving off the list (Left, Up from
+  the first set, Down from the last) or B goes back to the Character
+  window. To come back, press D-pad Up from New Set (the game's own button,
+  under the list), click a set, or press your Show Gear Sets key. LB/RB
+  switch tabs as usual, and the panel goes with the tab.
 - **Mouse works too.** Double-click a set to equip it, or drag it to an
   action bar.
 

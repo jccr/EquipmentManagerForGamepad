@@ -11,7 +11,8 @@ First release.
   D-pad and press A to equip it.
 - **Your sets in the Equipment Manager tab.** With the gamepad UI on, the
   tab shows your sets where its empty list was, above New Set.
-  D-pad Left or B goes back to the Character window.
+  Moving off the list with the D-pad, or B, goes back to the Character
+  window; Up from New Set, or a click on a set, comes back.
 - **Save a set** with what you're wearing, after changing pieces with the
   slot flyouts. Press Y twice; the set's ignored
   slots stay ignored.
