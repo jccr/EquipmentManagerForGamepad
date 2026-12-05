@@ -65,7 +65,9 @@ local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 6)
 hint:Hide()
 
-local list, Focus, Release
+local list, Focus, Release, ArmUp
+-- Whether D-pad Up is ours while Blizzard's cursor is on New Set.
+local upArmed = false
 
 -- Under the list while it doesn't have the gamepad: how to get back in.
 local function UpdateHint()
@@ -74,7 +76,9 @@ local function UpdateHint()
         return
     end
     local key = GetBindingKey and GetBindingKey(ns.TOGGLE_BINDING)
-    if key then
+    if upArmed then
+        hint:SetText(Kit.Glyph("PADDUP", HINT_GLYPH_SIZE, "Up") .. " Back to Your Sets")
+    elseif key then
         hint:SetText(Kit.BindingGlyph(key, HINT_GLYPH_SIZE, GetBindingText and GetBindingText(key) or key)
             .. " Choose a Set")
     else
@@ -122,6 +126,7 @@ Focus = function(startItem)
         return false
     end
     if not focus:IsShown() then
+        ArmUp(false)
         list.nav:SetStartItem(list:ItemShown(startItem) and startItem or list:StartItem())
         focus:Show()
     end
@@ -130,11 +135,11 @@ Focus = function(startItem)
 end
 
 -- Hands the gamepad back to the Character window: Blizzard's own cursor
--- takes over, where it last was. Down past the last set lands on New Set
--- that way, if that's where Blizzard's cursor sits in this tab (its only
--- control in gamepad mode, the list being empty; to check in game). Our
--- chevron can't go there itself: pressing New Set from addon code would
--- open Blizzard's popup tainted, and its gamepad layer with it.
+-- takes over, where it last was (Down past the last set does this too, but
+-- the cursor doesn't land on New Set: seen in game, 2026-12-05). Our chevron
+-- can't go to New Set itself: pressing it from addon code would open
+-- Blizzard's popup tainted, and its gamepad layer with it. Moving Blizzard's
+-- cursor (SmartNavigation:SelectButton) from addon code would taint it too.
 Release = function()
     focus:Hide()
     UpdateHint()
@@ -157,6 +162,39 @@ local function GamepadUIOn()
     end
     return Kit.IsGamepadActive()
 end
+
+-- ---------------------------------------------------------------------------
+-- Up from New Set, back into the list
+-- ---------------------------------------------------------------------------
+-- Blizzard's cursor can't reach our panel, so while it rests on New Set,
+-- D-pad Up is ours: an override binding on our own frame, which wins over
+-- Blizzard's (verified 2026-12-05). We only read where its cursor is
+-- (SmartNavigation:GetCurrentButton, Blizzard_GamepadSmartNavigation);
+-- nothing of it is hooked or changed.
+local backIn = CreateFrame("Button", "GearSetsForGamepadDockedBackIn", panel)
+backIn:SetScript("OnClick", function() Focus(list.count) end)
+
+local function NewSetHasCursor()
+    local nav, pane = rawget(_G, "SmartNavigation"), Pane()
+    if not (nav and nav.GetCurrentButton and pane and pane.NewSet) then return false end
+    local ok, button = pcall(nav.GetCurrentButton, nav)
+    return ok and ns.Readable(button) == pane.NewSet
+end
+ns.NewSetHasCursor = NewSetHasCursor
+
+-- Override bindings can't change in combat; entering combat drops it.
+ArmUp = function(want)
+    if want == upArmed or InCombatLockdown() then return end
+    upArmed = want
+    if want then
+        SetOverrideBindingClick(backIn, true, "PADDUP", backIn:GetName())
+    else
+        ClearOverrideBindings(backIn)
+    end
+    UpdateHint()
+end
+backIn:RegisterEvent("PLAYER_REGEN_DISABLED")
+backIn:SetScript("OnEvent", function() ArmUp(false) end)
 
 local function ShouldDock()
     if not ns.DB().dockInCharacter then return false end
@@ -185,6 +223,7 @@ local function Dock()
 end
 
 local function Undock()
+    ArmUp(false)
     focus:Hide()
     panel:Hide()
     ns.HideTooltip()
@@ -206,6 +245,12 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
         if not docked then ns.lastError = tostring(err) end
     elseif not want and panel:IsShown() then
         Undock()
+    end
+    if panel:IsShown() and not focus:IsShown() and list.count > 0 then
+        local read, onNewSet = pcall(NewSetHasCursor)
+        ArmUp(read and onNewSet)
+    else
+        ArmUp(false)
     end
 end)
 
@@ -276,9 +321,11 @@ end
 function ns.DockedDiagnostics()
     local pane = Pane()
     local visible = pane and pane:IsVisible()
-    return string.format("Equipment Manager tab: %s, gamepad UI: %s, tab %s, Blizzard's list %s, our panel %s",
-        pane and (visible and "open" or "closed") or "not found", GamepadUIOn() and "on" or "off",
-        Size(pane), Size(pane and pane.ScrollBox), Size(panel))
+    local read, onNewSet = pcall(NewSetHasCursor)
+    return string.format("Equipment Manager tab: %s, gamepad UI: %s, tab %s, Blizzard's list %s, our panel %s,"
+        .. " Blizzard's cursor on New Set: %s", pane and (visible and "open" or "closed") or "not found",
+        GamepadUIOn() and "on" or "off", Size(pane), Size(pane and pane.ScrollBox), Size(panel),
+        read and (onNewSet and "yes" or "no") or "?")
 end
 
 -- Turning the option off undocks at once (the watcher would within 0.1 s).

@@ -105,8 +105,11 @@ bind").
 
 - Panel on the tab: it covers the empty list, New Set shows under it, the
   legend sits under the window without hiding New Set, the 225-wide cards
-  fit. D-pad Down past the last set releases the gamepad: does Blizzard's
-  cursor then sit on New Set, or somewhere else (a gear slot)? Earlier (2026-12-05) a MEDIUM panel there drew
+  fit. Up from New Set: `SmartNavigation:GetCurrentButton()` should be
+  `EquipmentManagerPane.NewSet` while Blizzard's cursor is on it (`/gearsets
+  status` says "Blizzard's cursor on New Set"); then D-pad Up comes back to
+  the last set. (Down past the last set releases the gamepad, but
+  Blizzard's cursor doesn't land on New Set: seen 2026-12-05.) Earlier (2026-12-05) a MEDIUM panel there drew
   nothing while ForeverBank's MEDIUM window did; the DIALOG one should. Blizzard's sheet gets the D-pad back after Left or B. Our footer
   legend says "B Close" where B means "back". Switching tabs with LB/RB while the list has focus.
 - Save: `SaveEquipmentSet` from addon code after marking the set's ignored

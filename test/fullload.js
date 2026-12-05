@@ -284,8 +284,16 @@ expect("side panel: down to Farm", Focus(DL), "Farm")
 expect("side panel: B says Back", Legend(DL):find("Back", 1, true) ~= nil, true)
 Press("PADDDOWN")
 expect("side panel: Down past the last set hands the gamepad back (to New Set)", DF:IsShown() == false and OVERRIDES.PADDDOWN == nil, true)
-GearSetsForGamepadToggle:Click()
-expect("side panel: the key brings it back", DF:IsShown(), true)
+Frame()
+expect("side panel: Up isn't ours while Blizzard's cursor is elsewhere", OVERRIDES.PADDUP, nil)
+SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
+Frame()
+expect("side panel: on New Set, Up is ours", OVERRIDES.PADDUP ~= nil, true)
+expect("side panel: the hint says Up goes back", NS.dockedHint:IsShown() and NS.dockedHint:GetText(), "Up Back to Your Sets")
+Press("PADDUP")
+expect("side panel: Up from New Set comes back to the last set", DF:IsShown() and Focus(DL), "Farm")
+expect("side panel: our D-pad again, not the Up shortcut", OVERRIDES.PADDUP.owner == GearSetsForGamepadDockedFocus or OVERRIDES.PADDUP.owner ~= GearSetsForGamepadDockedBackIn, true)
+SMARTNAV_BUTTON = nil
 Press("PADDLEFT")
 expect("side panel: Left from a card hands the gamepad back", DF:IsShown(), false)
 expect("side panel: our D-pad bindings gone", OVERRIDES.PADDUP == nil and OVERRIDES.PAD1 == nil, true)
@@ -303,6 +311,10 @@ expect("side panel: B hands the gamepad back", DF:IsShown(), false)
 GearSetsForGamepadToggle:Click()
 Frame()
 expect("side panel: the watcher doesn't steal focus again", DF:IsShown(), true)
+SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
+Frame()
+expect("side panel: focused, Up stays the list's", OVERRIDES.PADDUP.owner ~= GearSetsForGamepadDockedBackIn, true)
+SMARTNAV_BUTTON = nil
 
 -- Bind from the side panel: the prompt takes over, then focus comes back.
 GAMEPAD_BAR = true

@@ -316,3 +316,9 @@ function NextFrame()
         else waiting[#waiting + 1] = t end
     end
 end
+
+-- Blizzard's gamepad cursor: where it rests (SMARTNAV_BUTTON), and the tab's
+-- New Set button it can rest on.
+PaperDollFrame.EquipmentManagerPane.NewSet = CreateFrame("Button")
+SMARTNAV_BUTTON = nil
+SmartNavigation = { GetCurrentButton = function() return SMARTNAV_BUTTON end }
