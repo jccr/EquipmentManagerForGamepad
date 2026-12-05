@@ -1,19 +1,20 @@
 local _, ns = ...
 
 -- ---------------------------------------------------------------------------
--- The set list beside the Character window, with its Equipment Manager tab
+-- The set list on the Character window's Equipment Manager tab
 -- ---------------------------------------------------------------------------
 -- With the gamepad UI on, Blizzard's own list in that tab stays empty (its
 -- ScrollBox measured 0x352 in game, 2026-12-05: gamepad mode re-anchors it
 -- with one point and a height, PaperDollEquipmentManagerPaneMixin:
--- InitializeGamepad). This shows ours in a side panel, from the moment the
--- tab opens until it closes, past the window's LB/RB tab column.
+-- InitializeGamepad). This covers that empty list with ours, from the moment
+-- the tab opens until it closes. It stops above Blizzard's New Set button,
+-- which keeps working as the game's own.
 --
--- Why beside it and not inside the tab: a panel over the tab, in the
--- Character window's strata (MEDIUM), drew nothing but the chevron (TOOLTIP
--- strata), even at a level above every frame in the window (521 vs 511),
--- while the same list drew in its own DIALOG-strata window (seen in game,
--- 2026-12-05). So the side panel is a dialog like that window.
+-- Why DIALOG strata: a panel over the tab in the Character window's strata
+-- (MEDIUM) drew nothing but the chevron (TOOLTIP strata), even at a level
+-- above every frame in the window (521 vs 511), while the same list drew in
+-- DIALOG beside the window (seen in game, 2026-12-05). Why MEDIUM failed is
+-- unknown: ForeverBank's MEDIUM window does draw over the tab.
 --
 -- Nothing of Blizzard's is changed or hooked: a 0.1 s watcher on our own
 -- frame reads whether the tab is visible, and our panel is only anchored to
@@ -31,22 +32,28 @@ local _, ns = ...
 --     tabs always works and hides the list),
 --   - the Show Gear Sets binding brings focus back.
 local Kit = ns.GamepadKit
-local HINT_HEIGHT = 30
+local HINT_HEIGHT = 26
 local HINT_GLYPH_SIZE = 22
-local PADDING, TOP = 24, 44
--- Past the Character window's gamepad tab column (LB/RB), about 55 wide;
--- other addons' side panels sit at about the same spot.
-local SIDE_OFFSET_X, SIDE_OFFSET_Y = 60, 0
-local TITLE = ns.GameString("EQUIPMENT_MANAGER", "Equipment Manager")
-local EMPTY_TEXT = "No saved sets yet.\n\nSave the gear you're wearing with New Set in the Equipment Manager tab."
+-- Blizzard's tab (PaperDollFrame.xml, EquipmentManagerPane, 233x404 in
+-- game): New Set is 34 tall at 50 above the bottom, so the panel ends 88
+-- above the bottom. The pane's border is about 4 wide; the list sits inside.
+local NEW_SET_CLEARANCE = 88
+local INSET = 4
+local LIST_TOP = 8
+local LIST_WIDTH = 225
+local EMPTY_TEXT = "No saved sets yet.\n\nSave the gear you're wearing with New Set below."
 
 local panel = CreateFrame("Frame", "GearSetsForGamepadDocked", UIParent)
-panel:SetSize(PADDING + ns.SET_LIST_WIDTH + PADDING, 200)
+panel:SetSize(233, 316)
 panel:SetFrameStrata("DIALOG")
-panel:SetClampedToScreen(true)
 panel:EnableMouse(true)
 panel:Hide()
-local header = ns.AddDialogChrome(panel, TITLE)
+-- Covers Blizzard's empty list (and anything under the tab, like a bank
+-- window), in the dark of the tab's own background.
+local background = panel:CreateTexture(nil, "BACKGROUND")
+background:SetPoint("TOPLEFT", INSET, -INSET)
+background:SetPoint("BOTTOMRIGHT", -INSET, 0)
+background:SetColorTexture(0.03, 0.03, 0.03, 0.96)
 
 -- FocusNav runs on this layer: shown means the list has the gamepad. Its
 -- glow outlines the panel, so you can see which side has the D-pad.
@@ -55,7 +62,7 @@ focus:SetAllPoints(panel)
 focus:Hide()
 
 local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 16)
+hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 6)
 hint:Hide()
 
 local list, Focus, Release
@@ -81,12 +88,14 @@ ns.dockedHint = hint
 list = ns.CreateSetList({
     parent = panel,
     navWindow = focus,
-    titlePlate = header,
     emptyText = EMPTY_TEXT,
+    width = LIST_WIDTH,
     -- B hands the gamepad back to the Character window.
     backLabel = ns.GameString("BACK", "Back"),
     onClose = function() Release() end,
     onLeft = function() Release() end,
+    -- Down past the last set: to New Set, which is Blizzard's (see Release).
+    onDownFromLast = function() Release() end,
     -- The bind prompt takes the gamepad while it's up; the list gets it
     -- back on the same set if the tab is still open.
     onBind = function(set)
@@ -98,13 +107,12 @@ list = ns.CreateSetList({
     end,
 })
 ns.dockedList = list
-list.scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", PADDING, -TOP)
+list.scroll:SetPoint("TOP", panel, "TOP", 0, -LIST_TOP)
 
--- Sized to the sets (all 10 fit on screen), the buttons and the hint line.
+-- The cards scroll when they don't all fit above the hint.
 local function Layout()
-    local listHeight = list:Height()
-    list.scroll:SetHeight(list.count > 0 and list.content:GetHeight() or listHeight)
-    panel:SetHeight(TOP + listHeight + HINT_HEIGHT + PADDING)
+    local room = panel:GetHeight() - LIST_TOP - HINT_HEIGHT
+    list.scroll:SetHeight(math.max(ns.ROW_PITCH, math.min(list:Height(), room)))
     list:UpdateScroll()
 end
 
@@ -121,7 +129,12 @@ Focus = function(startItem)
     return true
 end
 
--- Hands the gamepad back to the Character window.
+-- Hands the gamepad back to the Character window: Blizzard's own cursor
+-- takes over, where it last was. Down past the last set lands on New Set
+-- that way, if that's where Blizzard's cursor sits in this tab (its only
+-- control in gamepad mode, the list being empty; to check in game). Our
+-- chevron can't go there itself: pressing New Set from addon code would
+-- open Blizzard's popup tainted, and its gamepad layer with it.
 Release = function()
     focus:Hide()
     UpdateHint()
@@ -149,15 +162,20 @@ local function ShouldDock()
     if not ns.DB().dockInCharacter then return false end
     local pane = Pane()
     if not (pane ~= nil and pane:IsVisible() and GamepadUIOn()) then return false end
-    -- Blizzard's New Set / Edit popup opens beside the window too: step aside.
+    -- Blizzard's New Set / Edit popup has the gamepad while it's open: step aside.
     local popup = rawget(_G, "GearManagerPopupFrame")
     return not (popup and popup:IsShown())
 end
 
 local function Dock()
-    local character = rawget(_G, "CharacterFrame") or Pane()
+    local pane = Pane()
     panel:ClearAllPoints()
-    panel:SetPoint("TOPLEFT", character, "TOPRIGHT", SIDE_OFFSET_X, SIDE_OFFSET_Y)
+    panel:SetPoint("TOPLEFT", pane, "TOPLEFT")
+    panel:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, NEW_SET_CLEARANCE)
+    -- The legend goes under the Character window's right side: right under
+    -- the panel it would cover New Set.
+    list.nav.legend:ClearAllPoints()
+    list.nav.legend:SetPoint("TOP", pane, "BOTTOM", 0, -10)
     list:Populate(true)
     Layout()
     panel:Show()

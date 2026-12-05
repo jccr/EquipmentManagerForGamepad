@@ -9,11 +9,11 @@ First release.
 - **Your equipment sets, for the gamepad.** A window that lists your saved
   sets, which the gamepad Character window leaves empty. Pick one with the
   D-pad and press A to equip it.
-- **Your sets beside the Character window.** With the gamepad UI on,
-  opening the Equipment Manager tab shows your sets in a panel next to it.
+- **Your sets in the Equipment Manager tab.** With the gamepad UI on, the
+  tab shows your sets where its empty list was, above New Set.
   D-pad Left or B goes back to the Character window.
 - **Save a set** with what you're wearing, after changing pieces with the
-  slot flyouts. Press Y twice (or Save, with the mouse); the set's ignored
+  slot flyouts. Press Y twice; the set's ignored
   slots stay ignored.
 - **Bind a set to the gamepad action bars** with X.
 - **Show Gear Sets key binding** (into the list in the Character window, or

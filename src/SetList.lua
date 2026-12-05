@@ -3,42 +3,42 @@ local _, ns = ...
 -- ---------------------------------------------------------------------------
 -- A list of gear sets, driven by mouse or gamepad
 -- ---------------------------------------------------------------------------
--- Laid out like Blizzard's own Equipment Manager tab (mouse UI): a card per
--- saved set (icon, name, red when items are missing, a tick on the set you're
--- wearing, the selected one highlighted), and Equip and Save buttons under
--- them that act on the selected set, plus Bind while the gamepad action bars
--- are shown.
+-- Laid out like Blizzard's own Equipment Manager cards: a card per saved set
+-- (icon, name, red when items are missing, a tick on the set you're wearing,
+-- the selected one highlighted).
 --
 -- Gamepad: Up/Down move through the cards (the focused card is the selected
 -- one), and the face buttons act on it, as Blizzard's gamepad screens do:
 -- A Equip, X Bind (while the gamepad action bars show), Y Save, B back. The
--- footer legend shows all of them. The Equip/Save/Bind buttons are for the
--- mouse: the D-pad never goes there, since reaching them meant passing over
--- other cards (and selecting them). Mouse: click selects, double-click
--- equips (as Blizzard's list does), drag puts the set on an action bar.
+-- footer legend shows them. There are no Equip/Save buttons under the cards:
+-- reaching them with the D-pad meant passing over other cards. Mouse: click
+-- selects, double-click equips (as Blizzard's list does), drag puts the set
+-- on an action bar.
 --
 -- Save overwrites the selected set with what you're wearing, so it asks for
 -- a second press instead of Blizzard's confirmation popup: a StaticPopup
 -- shown from addon code risks tainting the game's popups and its gamepad
--- layer. Equip and Save are greyed out while you wear the set exactly, as
--- Blizzard's are.
+-- layer. Equip and Save aren't offered while you wear the set exactly, as
+-- Blizzard greys its buttons out then.
 --
--- Two of these exist: the Gear Sets window (Window.lua) and the side panel
--- beside the Character window (Docked.lua). Each builds a card for every set
+-- Two of these exist: the Gear Sets window (Window.lua) and the panel on
+-- the Character window's Equipment Manager tab (Docked.lua). Each builds a card for every set
 -- the game allows (MAX_EQUIPMENT_SETS_PER_PLAYER, 10 on this client) at load,
 -- so its navigation items never change; only which show, and where each
 -- D-pad direction leads, so focus never lands on a hidden one.
 --
 -- local list = ns.CreateSetList({
---     parent = frame,         -- holds the list (position list.scroll in it;
---                             --   the buttons hang below it)
+--     parent = frame,         -- holds the list (position list.scroll in it)
 --     navWindow = frame,      -- GamepadKit FocusNav runs while it's shown
 --     titlePlate = frame,     -- optional, for FocusNav's title glow
 --     closeButton = button,   -- optional: a Close item after the cards
 --     emptyText = "...",      -- shown when there are no sets
+--     width = 225,            -- optional (default ns.SET_LIST_WIDTH)
 --     onClose = function(),   -- B (and combat, while focused)
 --     backLabel = "Back",     -- optional: B's legend label (default Close)
 --     onLeft = function(),    -- optional: D-pad Left from a card
+--     onDownFromLast = function(), -- optional: D-pad Down from the last card
+--                             --   (else it wraps to the first, or Close)
 --     onEquipped = function(set),
 --     onBind = function(set), -- the host opens the prompt (see ns.BindSet)
 -- })
@@ -50,27 +50,24 @@ local MAX_SETS = tonumber(rawget(_G, "MAX_EQUIPMENT_SETS_PER_PLAYER")) or 10
 ns.MAX_SETS = MAX_SETS
 -- Blizzard's GearSetButtonTemplate (Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml):
 -- a 169x44 button whose 152x49 card starts 42 in, the icon 36 at 4, the name
--- 98 wide at 55, the tick 23 in from the button's right. Its Equip and Save
--- are SharedButtonSmallTemplate, 99x28.
+-- 98 wide at 55, the tick 23 in from the button's right.
 local ROW_WIDTH, ROW_HEIGHT = 169, 44
 local CARD_LEFT, CARD_WIDTH, CARD_HEIGHT = 42, 152, 49
 local ROW_GAP = 6
-local BUTTON_WIDTH, BUTTON_HEIGHT, BUTTON_GAP = 99, 28, 6
-local BUTTONS_TOP_GAP = 12
 local SAVE_CONFIRM_SECONDS = 5
 ns.ROW_PITCH = ROW_HEIGHT + ROW_GAP
--- Wide enough for three buttons; the cards are centered in it.
-ns.SET_LIST_WIDTH = 3 * BUTTON_WIDTH + 2 * BUTTON_GAP
-local CARDS_LEFT = math.floor((ns.SET_LIST_WIDTH - (CARD_LEFT + CARD_WIDTH)) / 2)
+ns.CARD_SPAN = CARD_LEFT + CARD_WIDTH
+-- The cards centered, with room for the empty-list text. Blizzard's tab is
+-- 233 wide inside its border.
+ns.SET_LIST_WIDTH = 225
 -- The card hangs 5 below its row.
 local BOTTOM_MARGIN = CARD_HEIGHT - ROW_HEIGHT
 
-local EQUIP_TEXT = ns.GameString("EQUIPSET_EQUIP", "Equip")
-local SAVE_TEXT = ns.GameString("SAVE", "Save")
-local BIND_TEXT = "Bind"
 -- The legend's labels: one word each (the game's "Equip Set" and the like
 -- repeat what the list already says).
-local EQUIP_LABEL, SAVE_LABEL, BIND_LABEL = EQUIP_TEXT, SAVE_TEXT, BIND_TEXT
+local EQUIP_LABEL = ns.GameString("EQUIPSET_EQUIP", "Equip")
+local SAVE_LABEL = ns.GameString("SAVE", "Save")
+local BIND_LABEL = "Bind"
 
 -- Navigation items: the cards, then Close.
 local CLOSE_ITEM = MAX_SETS + 1
@@ -155,7 +152,7 @@ end
 
 -- First press arms it and says what it will do; a second press on the same
 -- set within a few seconds saves.
-function List:Save(fromGamepad)
+function List:Save()
     local set = self:SelectedSet()
     if not set or set.isEquipped or InCombatLockdown() then return end
     if self.saveArmed ~= set.id then
@@ -163,9 +160,7 @@ function List:Save(fromGamepad)
         self.saveArmedAt = GetTime()
         local question = ns.GameString("CONFIRM_SAVE_EQUIPMENT_SET", "Save %s with the gear you're wearing?")
         local ok, text = pcall(string.format, question, set.name)
-        local again = fromGamepad and Kit.Glyph("PAD4", 20, "Y") or SAVE_TEXT
-        ns.Message((ok and text or question) .. " Press " .. again .. " again.")
-        self:UpdateButtons()
+        ns.Message((ok and text or question) .. " Press " .. Kit.Glyph("PAD4", 20, "Y") .. " again.")
         local armedAt = self.saveArmedAt
         C_Timer.After(SAVE_CONFIRM_SECONDS, function()
             if self.saveArmedAt == armedAt then self:DisarmSave() end
@@ -182,7 +177,6 @@ end
 function List:DisarmSave()
     if not self.saveArmed then return end
     self.saveArmed, self.saveArmedAt = nil, nil
-    self:UpdateButtons()
     -- The legend's "Save?" goes back to "Save".
     if self.nav and self.nav.active then self.nav:Update() end
 end
@@ -191,17 +185,6 @@ function List:Select(index)
     if self.selected ~= index then self:DisarmSave() end
     self.selected = index
     for i, row in ipairs(self.rows) do row.selectedArt:SetShown(i == index) end
-    self:UpdateButtons()
-end
-
--- Equip and Save follow the selected set: off while you wear it exactly.
-function List:UpdateButtons()
-    local set = self:SelectedSet()
-    local canChange = set ~= nil and not set.isEquipped
-    for _, button in ipairs({ self.equipButton, self.saveButton }) do
-        if canChange then button:Enable() else button:Disable() end
-    end
-    self.saveButton:SetText(self.saveArmed and ns.GameString("OKAY", "Okay") .. "?" or SAVE_TEXT)
 end
 
 function List:CreateRow(index)
@@ -209,7 +192,8 @@ function List:CreateRow(index)
     local row = CreateFrame("Button", nil, content)
     row.index = index
     row:SetSize(ROW_WIDTH, ROW_HEIGHT)
-    row:SetPoint("TOPLEFT", content, "TOPLEFT", CARDS_LEFT, -(index - 1) * ns.ROW_PITCH)
+    local cardsLeft = math.max(0, math.floor((self.width - ns.CARD_SPAN) / 2))
+    row:SetPoint("TOPLEFT", content, "TOPLEFT", cardsLeft, -(index - 1) * ns.ROW_PITCH)
 
     local function Card(layer, atlas, r, g, b, a)
         local texture = row:CreateTexture(nil, layer)
@@ -261,42 +245,8 @@ function List:CreateRow(index)
     self.rows[index] = row
 end
 
-function List:CreateButtons()
-    local footer = CreateFrame("Frame", nil, self.opts.parent)
-    footer:SetSize(ns.SET_LIST_WIDTH, BUTTON_HEIGHT)
-    footer:SetPoint("TOP", self.scroll, "BOTTOM", 0, -BUTTONS_TOP_GAP)
-    self.footer = footer
-    local function Button(text, onClick)
-        local button = ns.SafeCreateFrame("Button", nil, footer, "SharedButtonSmallTemplate")
-        if not button.Left and not button.GetFontString then
-            button = ns.SafeCreateFrame("Button", nil, footer, "UIPanelButtonTemplate")
-        end
-        button:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
-        button:SetText(text)
-        button:SetScript("OnClick", onClick)
-        return button
-    end
-    self.equipButton = Button(EQUIP_TEXT, function() self:Equip(self:SelectedSet()) end)
-    self.saveButton = Button(SAVE_TEXT, function() self:Save() end)
-    self.bindButton = Button(BIND_TEXT, function()
-        local set = self:SelectedSet()
-        if set and not InCombatLockdown() and self.opts.onBind then self.opts.onBind(set) end
-    end)
-end
-
--- Two buttons centered as Blizzard's are, or three with Bind.
-function List:LayoutButtons(canBind)
-    local buttons = { self.equipButton, self.saveButton }
-    if canBind then buttons[3] = self.bindButton end
-    self.bindButton:SetShown(canBind)
-    local total = #buttons * BUTTON_WIDTH + (#buttons - 1) * BUTTON_GAP
-    for i, button in ipairs(buttons) do
-        button:ClearAllPoints()
-        button:SetPoint("LEFT", self.footer, "CENTER", -total / 2 + (i - 1) * (BUTTON_WIDTH + BUTTON_GAP), 0)
-    end
-end
-
 -- Up/Down through the cards, wrapping through Close when there is one.
+-- (onDownFromLast catches Down on the last card before this applies.)
 function List:SetNeighbors(count)
     local items, close = self.items, self.opts.closeButton and CLOSE_ITEM or nil
     for index = 1, count do
@@ -332,7 +282,6 @@ function List:Populate(fresh)
     if fresh then self:DisarmSave() end
     self.sets = ns.GetSets()
     local count = math.min(#self.sets, MAX_SETS)
-    local canBind = ns.CanBindToGamepadBar()
     local selected, worn
     for index, row in ipairs(self.rows) do
         local set = index <= count and self.sets[index] or nil
@@ -350,11 +299,9 @@ function List:Populate(fresh)
         end
     end
     self.empty:SetShown(count == 0)
-    self.footer:SetShown(count > 0)
     self.content:SetHeight(math.max(1, count * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
     self.count = count
-    self.canBind = canBind
-    self:LayoutButtons(canBind)
+    self.canBind = ns.CanBindToGamepadBar()
     self:SetNeighbors(count)
     -- Keep the selection on the same set; else the worn one, else the first.
     -- (Selecting another set cancels a Save waiting for its second press.)
@@ -363,10 +310,10 @@ function List:Populate(fresh)
     return count
 end
 
--- The height the host should give the list: the cards, then the buttons.
-function List:Height(cardsHeight)
+-- The height the list needs: the cards, or the empty-list text.
+function List:Height()
     if self.count == 0 then return 8 + math.max(60, self.empty:GetStringHeight() or 0) end
-    return (cardsHeight or self.content:GetHeight()) + BUTTONS_TOP_GAP + BUTTON_HEIGHT
+    return self.content:GetHeight()
 end
 
 -- A ScrollFrame keeps clipping to its child's old size until told it changed.
@@ -396,7 +343,7 @@ end
 
 function ns.CreateSetList(opts)
     local list = setmetatable({ opts = opts, rows = {}, items = {}, sets = {}, count = 0 }, List)
-    local width = ns.SET_LIST_WIDTH
+    local width = opts.width or ns.SET_LIST_WIDTH
     list.width = width
 
     local scroll = CreateFrame("ScrollFrame", nil, opts.parent)
@@ -422,7 +369,6 @@ function ns.CreateSetList(opts)
     list.empty:Hide()
 
     for index = 1, MAX_SETS do list:CreateRow(index) end
-    list:CreateButtons()
 
     local nav = Kit.CreateFocusNavigator(opts.navWindow, {
         onClose = opts.onClose,
@@ -479,12 +425,15 @@ function ns.CreateSetList(opts)
             if key == "PADDLEFT" and opts.onLeft then
                 opts.onLeft()
                 return true
+            elseif key == "PADDDOWN" and index == list.count and opts.onDownFromLast then
+                opts.onDownFromLast()
+                return true
             elseif key == "PAD3" then
                 local set = list.rows[index].set
                 if list.canBind and opts.onBind and not InCombatLockdown() then opts.onBind(set) end
                 return true
             elseif key == "PAD4" then
-                list:Save(true)
+                list:Save()
                 navigator:Update()
                 return true
             end

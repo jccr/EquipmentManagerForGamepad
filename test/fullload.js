@@ -80,14 +80,6 @@ local function Rows(list)
   end
   return table.concat(out, ",")
 end
-local function Buttons(list)
-  list = list or WL
-  local out = {}
-  for _, b in ipairs({ list.equipButton, list.saveButton, list.bindButton }) do
-    if b:IsShown() then out[#out + 1] = b:GetText() .. (b:IsEnabled() and "" or "-") end
-  end
-  return list.footer:IsShown() and table.concat(out, ",") or "none"
-end
 local NAMES = { [CLOSE] = "close" }
 local function Legend(list) local l = (list or WL).nav.legend return l and l:IsShown() and l.text:GetText() or "" end
 local function Focus(list)
@@ -108,15 +100,14 @@ PAD_ACTIVE = true
 slash("")
 expect("opens", W:IsShown(), true)
 expect("cards in Blizzard's order, worn ticked and selected", Rows(), "Healing*>,Tank,Fishing")
-expect("Equip and Save greyed out for the worn set; no Bind without the gamepad bar", Buttons(), "Equip-,Save-")
+expect("worn set: no Equip or Save; no Bind without the gamepad bar", Legend(), "B Close")
 expect("focus starts on the worn set", Focus(), "Healing")
 expect("navigation holds the D-pad", OVERRIDES.PADDDOWN ~= nil and OVERRIDES.PAD1 ~= nil, true)
 
--- Moving selects; the buttons follow the selection.
+-- Moving selects; the legend follows the selection.
 Press("PADDDOWN")
 expect("down: next card", Focus(), "Tank")
 expect("moving selects", Rows(), "Healing*,Tank>,Fishing")
-expect("buttons on for a set you're not wearing", Buttons(), "Equip,Save")
 Press("PADDRIGHT")
 expect("Right on a card stays", Focus(), "Tank")
 expect("legend: the face buttons for the focused set", Legend(), "A Equip      Y Save      B Close")
@@ -152,30 +143,30 @@ expect("equipped, window stays open", EQUIPPED == 11 and W:IsShown(), true)
 SETS[2].equipped, SETS[1].equipped = false, true
 ev("EQUIPMENT_SWAP_FINISHED", true, 11); NextFrame()
 expect("tick follows the swap, selection kept", Rows(), "Healing,Tank*>,Fishing")
-expect("now worn: buttons greyed out", Buttons(), "Equip-,Save-")
+expect("now worn: no Equip or Save", Legend(), "B Close")
 
 -- Save: the flyouts changed a piece, so Tank isn't fully worn any more.
 SETS[1].equipped = false
 IGNORE_MARKS = { [2] = true } -- whatever Blizzard's pane had marked
 ev("PLAYER_EQUIPMENT_CHANGED"); NextFrame()
-expect("changed gear: Save on", Buttons(), "Equip,Save")
+expect("changed gear: Save offered", Legend(), "A Equip      Y Save      B Close")
 MESSAGES = {}
-WL.saveButton:Click()
-expect("first Save press asks", SAVED == nil and #MESSAGES == 1 and MESSAGES[1]:find("again", 1, true) ~= nil, true)
-expect("Save waits for the second press", WL.saveButton:GetText(), "Okay?")
+Press("PAD4")
+expect("first Y asks", SAVED == nil and #MESSAGES == 1 and MESSAGES[1]:find("again", 1, true) ~= nil, true)
+expect("Save waits for the second press", Legend():find("Save?", 1, true) ~= nil, true)
 ev("BAG_UPDATE"); NextFrame()
-expect("a bag update doesn't cancel it", WL.saveButton:GetText(), "Okay?")
-WL.saveButton:Click()
-expect("second press saves Tank", SAVED and SAVED.id, 11)
+expect("a bag update doesn't cancel it", Legend():find("Save?", 1, true) ~= nil, true)
+Press("PAD4")
+expect("second Y saves Tank", SAVED and SAVED.id, 11)
 expect("saved with Tank's own ignored slots", SAVED and SAVED.ignored, "4,19")
 expect("the earlier marks are put back", IGNORE_MARKS[2] == true and IGNORE_MARKS[4] == nil, true)
-expect("button back to Save", WL.saveButton:GetText(), "Save")
+expect("legend back to Save", Legend():find("Save?", 1, true), nil)
 expect("status remembers it", NS.lastSaved, "Tank")
 SAVED = nil
-WL.saveButton:Click()
+Press("PAD4")
 Press("PADDUP") -- to Healing: selection changes
-expect("moving to another set cancels the waiting Save", WL.saveButton:GetText(), "Save")
-WL.saveButton:Click(); WL.saveButton:Click()
+expect("moving to another set cancels the waiting Save", NS.windowList.saveArmed, nil)
+Press("PAD4"); Press("PAD4")
 expect("Save on Healing (not worn) after two presses", SAVED and SAVED.id, 12)
 -- With the gamepad: Y twice on the focused card.
 SAVED = nil
@@ -191,22 +182,21 @@ Press("PADDUP"); Press("PAD4"); Press("PADDDOWN"); Press("PAD4")
 expect("moving between the presses cancels", SAVED.id, 11)
 NOW = NOW + 10; NextFrame()
 SAVED = nil
-WL.saveButton:Click()
+Press("PAD4")
 NOW = NOW + 10; NextFrame()
-WL.saveButton:Click()
+Press("PAD4")
 expect("a waiting Save times out", SAVED, nil)
 NextFrame()
 Press("PAD2")
 expect("B closes", W:IsShown(), false)
 slash("")
-expect("reopened: no Save waiting", WL.saveButton:GetText(), "Save")
+expect("reopened: no Save waiting", WL.saveArmed, nil)
 W:Hide()
 
--- Bind to a gamepad action bar: the Bind button, A, then a pad button.
+-- Bind to a gamepad action bar: X, then a pad button.
 SETS[1].equipped = true
 GAMEPAD_BAR = true
 slash("")
-expect("Bind with the gamepad bar", Buttons(), "Equip-,Save-,Bind")
 expect("focus on the worn set", Focus(), "Tank")
 expect("legend offers X Bind", Legend(), "X Bind      B Close")
 Press("PADDDOWN")
@@ -232,7 +222,6 @@ expect("focus moved to the selected card", Focus(), "Tank")
 SETS = {}
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
 expect("no sets: empty list", Rows(), "")
-expect("no sets: no buttons", Buttons(), "none")
 expect("no sets: focus on Close", Focus(), "close")
 
 -- Combat closes it (it holds the D-pad) and it won't open in combat.
@@ -262,15 +251,12 @@ WL.rows[1]:Click()
 expect("mouse: click selects, doesn't equip", Rows() == "PvP>,Gather*" and EQUIPPED == nil, true)
 WL.rows[1]:DoubleClick()
 expect("mouse: double-click equips", EQUIPPED, 21)
-EQUIPPED = nil
-WL.rows[2]:Click()
-WL.equipButton:Click()
-expect("mouse: Equip is greyed out for the worn set", EQUIPPED, nil)
 W:Hide()
 
 -- Beside the Character window, with its Equipment Manager tab (gamepad UI on).
 local D = GearSetsForGamepadDocked
 local DL = NS.dockedList
+expect("side panel: narrow enough for the tab", DL.width <= 225, true)
 local DF = GearSetsForGamepadDockedFocus
 PAD_ACTIVE, GAMEPAD_UI, GAMEPAD_BAR = true, true, false
 SETS = { { id = 31, name = "Raid" }, { id = 32, name = "Farm", equipped = true } }
@@ -279,8 +265,10 @@ slash("show")
 CHARACTER_TAB_OPEN = true
 Frame()
 expect("side panel: shown with the tab", D:IsShown(), true)
-expect("side panel: a dialog beside the Character window", D:GetFrameStrata() == "DIALOG" and D.point[2] == CharacterFrame
-  and D.point[3] == "TOPRIGHT", true)
+expect("side panel: a dialog on the tab, ending above New Set", D:GetFrameStrata() == "DIALOG"
+  and D.point[2] == PaperDollFrame.EquipmentManagerPane and D.point[3] == "BOTTOMRIGHT" and D.point[5] == 88, true)
+expect("side panel: the legend under the tab, clear of New Set", NS.dockedList.nav.legend.point[2] == PaperDollFrame.EquipmentManagerPane
+  and NS.dockedList.nav.legend.point[3] == "BOTTOM", true)
 expect("side panel: the separate window gives way", W:IsShown(), false)
 expect("side panel: lists the sets", Rows(DL), "Raid,Farm*>")
 expect("side panel: the scroll frame is told its rows changed", (DL.scroll.childRectUpdates or 0) > 0, true)
@@ -294,6 +282,10 @@ expect("side panel: stays open after equipping", D:IsShown() and DF:IsShown(), t
 Press("PADDDOWN")
 expect("side panel: down to Farm", Focus(DL), "Farm")
 expect("side panel: B says Back", Legend(DL):find("Back", 1, true) ~= nil, true)
+Press("PADDDOWN")
+expect("side panel: Down past the last set hands the gamepad back (to New Set)", DF:IsShown() == false and OVERRIDES.PADDDOWN == nil, true)
+GearSetsForGamepadToggle:Click()
+expect("side panel: the key brings it back", DF:IsShown(), true)
 Press("PADDLEFT")
 expect("side panel: Left from a card hands the gamepad back", DF:IsShown(), false)
 expect("side panel: our D-pad bindings gone", OVERRIDES.PADDUP == nil and OVERRIDES.PAD1 == nil, true)
@@ -315,7 +307,7 @@ expect("side panel: the watcher doesn't steal focus again", DF:IsShown(), true)
 -- Bind from the side panel: the prompt takes over, then focus comes back.
 GAMEPAD_BAR = true
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
-expect("side panel: Bind with the gamepad bar", Buttons(DL), "Equip-,Save-,Bind")
+expect("side panel: X Bind with the gamepad bar", Legend(DL):find("Bind", 1, true) ~= nil, true)
 Press("PAD3")
 expect("side panel: prompt up, list released", GearSetsForGamepadBindPrompt:IsShown() and not DF:IsShown(), true)
 Press("PAD3")

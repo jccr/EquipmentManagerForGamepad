@@ -59,10 +59,11 @@ here: addons can't join or hook Blizzard's gamepad focus system without
 tainting it (see the skill's client.md), so this addon doesn't touch that
 pane at all.
 
-**Beside the Character window** (`Docked.lua`). A 0.1 s watcher on our
+**On the Equipment Manager tab** (`Docked.lua`). A 0.1 s watcher on our
 own frame reads `PaperDollFrame.EquipmentManagerPane:IsVisible()` and
-`InputUtil.IsGamepadUIEnabled()`, and shows a DIALOG-strata side panel
-anchored to `CharacterFrame`'s top right, past the LB/RB tab column.
+`InputUtil.IsGamepadUIEnabled()`, and shows a DIALOG-strata panel over the
+pane, ending 88 above its bottom so Blizzard's New Set button stays
+visible. The footer legend goes under the pane.
 Nothing of Blizzard's is hooked or changed.
 
 It started out drawn over the empty list inside the tab. In game
@@ -102,8 +103,11 @@ bind").
 
 **Still to verify in game** (none of this has been seen yet):
 
-- Side panel: its spot past the LB/RB tab column (60 units right of the
-  window). Blizzard's sheet gets the D-pad back after Left or B. Our footer
+- Panel on the tab: it covers the empty list, New Set shows under it, the
+  legend sits under the window without hiding New Set, the 225-wide cards
+  fit. D-pad Down past the last set releases the gamepad: does Blizzard's
+  cursor then sit on New Set, or somewhere else (a gear slot)? Earlier (2026-12-05) a MEDIUM panel there drew
+  nothing while ForeverBank's MEDIUM window did; the DIALOG one should. Blizzard's sheet gets the D-pad back after Left or B. Our footer
   legend says "B Close" where B means "back". Switching tabs with LB/RB while the list has focus.
 - Save: `SaveEquipmentSet` from addon code after marking the set's ignored
   slots (`GetIgnoredSlots`, `IgnoreSlotForSave`), with the marks put back

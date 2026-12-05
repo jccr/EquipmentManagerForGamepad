@@ -2,12 +2,11 @@
 
 With the gamepad UI on, the Character window's Equipment Manager tab stays
 empty: your sets are saved, but there's nothing to select, so you can't equip,
-save or bind them. This addon shows them in a panel beside the Character
-window while that tab is open, and in a window of its own anywhere else. For
-World of Warcraft (WoW Forever client).
+save or bind them. This addon lists them right in that tab, and in a window
+of its own anywhere else. For World of Warcraft (WoW Forever client).
 
-- **Laid out like the game's own.** Set cards with Equip and Save under them,
-  as the Equipment Manager shows them with a mouse. Same icons and order. A
+- **Laid out like the game's own.** The Equipment Manager's set cards, with
+  the same icons and order. A
   tick marks the set you're wearing, and a red name means some of its items
   aren't in your bags or bank.
 - **Face buttons act on the set you're on.** D-pad Up/Down picks a set, and
@@ -20,13 +19,14 @@ World of Warcraft (WoW Forever client).
     the button combination you want, the same way Blizzard's "Bind to
     Action Bar" works.
   - **B** closes, or goes back to the Character window.
-- **Beside the Character window.** Open the Equipment Manager tab with the
-  gamepad and your sets appear next to it, ready for the D-pad. D-pad Left
-  from a set, or B, goes back to the Character window, and your Show Gear
-  Sets key comes back to the list. LB/RB switch tabs as usual, and the panel
-  goes with the tab. New Set in the tab is still the game's own.
-- **Mouse works too.** Click a set to pick it, then Equip, Save or Bind
-  below. Double-click equips, and you can drag a set to an action bar.
+- **In the Equipment Manager tab.** Open the tab with the gamepad and your
+  sets fill it, ready for the D-pad. D-pad Down past the last set goes on
+  to New Set (the game's own button, under the list). D-pad Left from a
+  set, or B, goes back to the Character window, and your Show Gear Sets key
+  comes back to the list. LB/RB switch tabs as usual, and the panel
+  goes with the tab.
+- **Mouse works too.** Double-click a set to equip it, or drag it to an
+  action bar.
 
 ## Opening it
 
@@ -39,7 +39,7 @@ Anywhere else:
 - Or type `/gearsets`.
 
 The gamepad can choose sets out of combat only. Entering combat closes the
-window, and the panel beside the Character window lets go of the gamepad.
+window, and the list in the Character window lets go of the gamepad.
 
 Settings are in Options → AddOns → Gear Sets for Gamepad. Type
 `/gearsets status` if something looks wrong.

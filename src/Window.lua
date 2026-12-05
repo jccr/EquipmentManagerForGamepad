@@ -4,7 +4,7 @@ local _, ns = ...
 -- The Gear Sets window
 -- ---------------------------------------------------------------------------
 -- The set list in a dialog of its own, for when the Character window isn't
--- open (Docked.lua shows the list beside it). Opened by the Show Gear Sets
+-- open (Docked.lua shows the list on its tab). Opened by the Show Gear Sets
 -- key binding, /gearsets, or Options. Out of combat only: while open it holds
 -- the D-pad and face buttons through override bindings, which can't change
 -- in combat, so combat closes it.
@@ -80,7 +80,7 @@ list.scroll:SetPoint("TOPLEFT", window, "TOPLEFT", PADDING, -TOP)
 -- Sizes the window to its sets: all of them fit, so it never scrolls.
 local function Layout()
     local listHeight = list:Height()
-    list.scroll:SetHeight(list.count > 0 and list.content:GetHeight() or listHeight)
+    list.scroll:SetHeight(listHeight)
     closeButton:ClearAllPoints()
     closeButton:SetPoint("TOP", window, "TOP", 0, -(TOP + listHeight + 12))
     window:SetHeight(TOP + listHeight + 12 + CLOSE_HEIGHT + PADDING - 4)
