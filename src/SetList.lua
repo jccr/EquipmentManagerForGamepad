@@ -1,0 +1,495 @@
+local _, ns = ...
+
+-- ---------------------------------------------------------------------------
+-- A list of gear sets, driven by mouse or gamepad
+-- ---------------------------------------------------------------------------
+-- Laid out like Blizzard's own Equipment Manager tab (mouse UI): a card per
+-- saved set (icon, name, red when items are missing, a tick on the set you're
+-- wearing, the selected one highlighted), and Equip and Save buttons under
+-- them that act on the selected set, plus Bind while the gamepad action bars
+-- are shown.
+--
+-- Gamepad: Up/Down move through the cards (the focused card is the selected
+-- one), and the face buttons act on it, as Blizzard's gamepad screens do:
+-- A Equip, X Bind (while the gamepad action bars show), Y Save, B back. The
+-- footer legend shows all of them. The Equip/Save/Bind buttons are for the
+-- mouse: the D-pad never goes there, since reaching them meant passing over
+-- other cards (and selecting them). Mouse: click selects, double-click
+-- equips (as Blizzard's list does), drag puts the set on an action bar.
+--
+-- Save overwrites the selected set with what you're wearing, so it asks for
+-- a second press instead of Blizzard's confirmation popup: a StaticPopup
+-- shown from addon code risks tainting the game's popups and its gamepad
+-- layer. Equip and Save are greyed out while you wear the set exactly, as
+-- Blizzard's are.
+--
+-- Two of these exist: the Gear Sets window (Window.lua) and the side panel
+-- beside the Character window (Docked.lua). Each builds a card for every set
+-- the game allows (MAX_EQUIPMENT_SETS_PER_PLAYER, 10 on this client) at load,
+-- so its navigation items never change; only which show, and where each
+-- D-pad direction leads, so focus never lands on a hidden one.
+--
+-- local list = ns.CreateSetList({
+--     parent = frame,         -- holds the list (position list.scroll in it;
+--                             --   the buttons hang below it)
+--     navWindow = frame,      -- GamepadKit FocusNav runs while it's shown
+--     titlePlate = frame,     -- optional, for FocusNav's title glow
+--     closeButton = button,   -- optional: a Close item after the cards
+--     emptyText = "...",      -- shown when there are no sets
+--     onClose = function(),   -- B (and combat, while focused)
+--     backLabel = "Back",     -- optional: B's legend label (default Close)
+--     onLeft = function(),    -- optional: D-pad Left from a card
+--     onEquipped = function(set),
+--     onBind = function(set), -- the host opens the prompt (see ns.BindSet)
+-- })
+-- list:Populate(fresh) -> count   list:Refresh()   list:StartItem()   list:Height()
+-- list.nav, list.scroll, list.sets, list.selected
+local Kit = ns.GamepadKit
+
+local MAX_SETS = tonumber(rawget(_G, "MAX_EQUIPMENT_SETS_PER_PLAYER")) or 10
+ns.MAX_SETS = MAX_SETS
+-- Blizzard's GearSetButtonTemplate (Blizzard_UIPanels_Game/Camelot/PaperDollFrame.xml):
+-- a 169x44 button whose 152x49 card starts 42 in, the icon 36 at 4, the name
+-- 98 wide at 55, the tick 23 in from the button's right. Its Equip and Save
+-- are SharedButtonSmallTemplate, 99x28.
+local ROW_WIDTH, ROW_HEIGHT = 169, 44
+local CARD_LEFT, CARD_WIDTH, CARD_HEIGHT = 42, 152, 49
+local ROW_GAP = 6
+local BUTTON_WIDTH, BUTTON_HEIGHT, BUTTON_GAP = 99, 28, 6
+local BUTTONS_TOP_GAP = 12
+local SAVE_CONFIRM_SECONDS = 5
+ns.ROW_PITCH = ROW_HEIGHT + ROW_GAP
+-- Wide enough for three buttons; the cards are centered in it.
+ns.SET_LIST_WIDTH = 3 * BUTTON_WIDTH + 2 * BUTTON_GAP
+local CARDS_LEFT = math.floor((ns.SET_LIST_WIDTH - (CARD_LEFT + CARD_WIDTH)) / 2)
+-- The card hangs 5 below its row.
+local BOTTOM_MARGIN = CARD_HEIGHT - ROW_HEIGHT
+
+local EQUIP_TEXT = ns.GameString("EQUIPSET_EQUIP", "Equip")
+local SAVE_TEXT = ns.GameString("SAVE", "Save")
+local BIND_TEXT = "Bind"
+-- The legend's labels: one word each (the game's "Equip Set" and the like
+-- repeat what the list already says).
+local EQUIP_LABEL, SAVE_LABEL, BIND_LABEL = EQUIP_TEXT, SAVE_TEXT, BIND_TEXT
+
+-- Navigation items: the cards, then Close.
+local CLOSE_ITEM = MAX_SETS + 1
+-- The footer legend, as GamepadKit's FocusNav draws it.
+local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
+
+function ns.SafeCreateFrame(kind, name, parent, template)
+    if template then
+        local ok, frame = pcall(CreateFrame, kind, name, parent, template)
+        if ok and frame then return frame, true end
+    end
+    return CreateFrame(kind, name, parent), false
+end
+
+-- The Game Menu's border and title plate, like TotemBarForGamepad's guide
+-- windows. Back to front: border (+1), FocusNav's window glow (+2) and
+-- title glow (+3), title plate (+4). Returns the title plate.
+function ns.AddDialogChrome(frame, title)
+    local base = frame:GetFrameLevel()
+    local border, hasBorder = ns.SafeCreateFrame("Frame", nil, frame, "DialogBorderTemplate")
+    border:SetFrameLevel(base + 1)
+    if not hasBorder then
+        border:SetAllPoints()
+        local bg = border:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0, 0, 0, 0.85)
+    end
+    local header, hasHeader = ns.SafeCreateFrame("Frame", nil, frame, "DialogHeaderTemplate")
+    header:SetFrameLevel(base + 4)
+    if hasHeader and header.Setup then
+        header:Setup(title)
+    else
+        local text = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        text:SetPoint("TOP", frame, "TOP", 0, -12)
+        text:SetText(title)
+    end
+    return header
+end
+
+-- Blizzard's atlas when the client has it, else the fallback color.
+local function Art(texture, atlas, useAtlasSize, r, g, b, a)
+    if Kit.AtlasExists(atlas) then
+        texture:SetAtlas(atlas, useAtlasSize)
+        return true
+    end
+    if r then texture:SetColorTexture(r, g, b, a) end
+    return false
+end
+
+local function ShowTooltip(row)
+    if not (row.set and GameTooltip) then return end
+    if GameTooltip_SetDefaultAnchor then
+        GameTooltip_SetDefaultAnchor(GameTooltip, row)
+    else
+        GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+    end
+    if not (GameTooltip.SetEquipmentSet and pcall(GameTooltip.SetEquipmentSet, GameTooltip, row.set.id)) then
+        GameTooltip:SetText(row.set.name)
+    end
+    GameTooltip:Show()
+end
+ns.HideTooltip = function() if GameTooltip then GameTooltip:Hide() end end
+
+local function Play(kit)
+    if PlaySound and SOUNDKIT and SOUNDKIT[kit] then PlaySound(SOUNDKIT[kit]) end
+end
+
+local List = {}
+List.__index = List
+
+function List:SelectedSet()
+    local row = self.selected and self.rows[self.selected]
+    return row and row.set
+end
+
+function List:Equip(set)
+    if not set or InCombatLockdown() then return end
+    -- The sound Blizzard's list plays when a set is equipped from it.
+    Play("IG_CHARACTER_INFO_TAB")
+    if ns.EquipSet(set) and self.opts.onEquipped then self.opts.onEquipped(set) end
+end
+
+-- First press arms it and says what it will do; a second press on the same
+-- set within a few seconds saves.
+function List:Save(fromGamepad)
+    local set = self:SelectedSet()
+    if not set or set.isEquipped or InCombatLockdown() then return end
+    if self.saveArmed ~= set.id then
+        self.saveArmed = set.id
+        self.saveArmedAt = GetTime()
+        local question = ns.GameString("CONFIRM_SAVE_EQUIPMENT_SET", "Save %s with the gear you're wearing?")
+        local ok, text = pcall(string.format, question, set.name)
+        local again = fromGamepad and Kit.Glyph("PAD4", 20, "Y") or SAVE_TEXT
+        ns.Message((ok and text or question) .. " Press " .. again .. " again.")
+        self:UpdateButtons()
+        local armedAt = self.saveArmedAt
+        C_Timer.After(SAVE_CONFIRM_SECONDS, function()
+            if self.saveArmedAt == armedAt then self:DisarmSave() end
+        end)
+        return
+    end
+    self:DisarmSave()
+    if ns.SaveSet(set) then
+        Play("IG_CHARACTER_INFO_TAB")
+        ns.Message(set.name .. ": " .. ns.GameString("SAVED", "Saved"))
+    end
+end
+
+function List:DisarmSave()
+    if not self.saveArmed then return end
+    self.saveArmed, self.saveArmedAt = nil, nil
+    self:UpdateButtons()
+    -- The legend's "Save?" goes back to "Save".
+    if self.nav and self.nav.active then self.nav:Update() end
+end
+
+function List:Select(index)
+    if self.selected ~= index then self:DisarmSave() end
+    self.selected = index
+    for i, row in ipairs(self.rows) do row.selectedArt:SetShown(i == index) end
+    self:UpdateButtons()
+end
+
+-- Equip and Save follow the selected set: off while you wear it exactly.
+function List:UpdateButtons()
+    local set = self:SelectedSet()
+    local canChange = set ~= nil and not set.isEquipped
+    for _, button in ipairs({ self.equipButton, self.saveButton }) do
+        if canChange then button:Enable() else button:Disable() end
+    end
+    self.saveButton:SetText(self.saveArmed and ns.GameString("OKAY", "Okay") .. "?" or SAVE_TEXT)
+end
+
+function List:CreateRow(index)
+    local content = self.content
+    local row = CreateFrame("Button", nil, content)
+    row.index = index
+    row:SetSize(ROW_WIDTH, ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", content, "TOPLEFT", CARDS_LEFT, -(index - 1) * ns.ROW_PITCH)
+
+    local function Card(layer, atlas, r, g, b, a)
+        local texture = row:CreateTexture(nil, layer)
+        texture:SetSize(CARD_WIDTH, CARD_HEIGHT)
+        texture:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_LEFT, 0)
+        Art(texture, atlas, false, r, g, b, a)
+        return texture
+    end
+    Card("BACKGROUND", "UI-Character-Info-OutfitCard", 0.15, 0.15, 0.15, 0.7)
+    Card("HIGHLIGHT", "UI-Character-Info-OutfitCard-Hover", 1, 1, 1, 0.1)
+    row.selectedArt = Card("BACKGROUND", "UI-Character-Info-OutfitCard-Selected", 1, 0.82, 0, 0.25)
+    row.selectedArt:SetDrawLayer("BACKGROUND", 1)
+    row.selectedArt:Hide()
+
+    row.icon = row:CreateTexture(nil, "ARTWORK", nil, -1)
+    row.icon:SetSize(36, 36)
+    row.icon:SetPoint("LEFT", row, "LEFT", 4, 0)
+    local iconFrame = row:CreateTexture(nil, "ARTWORK", nil, 0)
+    iconFrame:SetPoint("CENTER", row.icon, "CENTER")
+    Art(iconFrame, "UI-Character-Info-OutfitIcon-Frame", true)
+
+    row.check = row:CreateTexture(nil, "BORDER")
+    row.check:SetPoint("RIGHT", row, "RIGHT", -23, 0)
+    if not Art(row.check, "UI-Character-Info-Icon-Tick", true) then
+        row.check:SetSize(20, 20)
+        row.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+    end
+
+    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontNormalLeft")
+    row.text:SetSize(98, 38)
+    row.text:SetPoint("LEFT", row, "LEFT", 55, 0)
+
+    row:RegisterForClicks("LeftButtonUp")
+    row:RegisterForDrag("LeftButton")
+    row:SetScript("OnClick", function()
+        if not row.set then return end
+        Play("IG_MAINMENU_OPTION_CHECKBOX_ON")
+        self:Select(index)
+    end)
+    row:SetScript("OnDoubleClick", function() self:Equip(row.set) end)
+    row:SetScript("OnDragStart", function() ns.PickupSet(row.set) end)
+    row:SetScript("OnEnter", ShowTooltip)
+    row:SetScript("OnLeave", ns.HideTooltip)
+
+    -- What A presses on this card: equip it now.
+    row.equipControl = CreateFrame("Button", nil, row)
+    row.equipControl:SetScript("OnClick", function() self:Equip(row.set) end)
+    row:Hide()
+    self.rows[index] = row
+end
+
+function List:CreateButtons()
+    local footer = CreateFrame("Frame", nil, self.opts.parent)
+    footer:SetSize(ns.SET_LIST_WIDTH, BUTTON_HEIGHT)
+    footer:SetPoint("TOP", self.scroll, "BOTTOM", 0, -BUTTONS_TOP_GAP)
+    self.footer = footer
+    local function Button(text, onClick)
+        local button = ns.SafeCreateFrame("Button", nil, footer, "SharedButtonSmallTemplate")
+        if not button.Left and not button.GetFontString then
+            button = ns.SafeCreateFrame("Button", nil, footer, "UIPanelButtonTemplate")
+        end
+        button:SetSize(BUTTON_WIDTH, BUTTON_HEIGHT)
+        button:SetText(text)
+        button:SetScript("OnClick", onClick)
+        return button
+    end
+    self.equipButton = Button(EQUIP_TEXT, function() self:Equip(self:SelectedSet()) end)
+    self.saveButton = Button(SAVE_TEXT, function() self:Save() end)
+    self.bindButton = Button(BIND_TEXT, function()
+        local set = self:SelectedSet()
+        if set and not InCombatLockdown() and self.opts.onBind then self.opts.onBind(set) end
+    end)
+end
+
+-- Two buttons centered as Blizzard's are, or three with Bind.
+function List:LayoutButtons(canBind)
+    local buttons = { self.equipButton, self.saveButton }
+    if canBind then buttons[3] = self.bindButton end
+    self.bindButton:SetShown(canBind)
+    local total = #buttons * BUTTON_WIDTH + (#buttons - 1) * BUTTON_GAP
+    for i, button in ipairs(buttons) do
+        button:ClearAllPoints()
+        button:SetPoint("LEFT", self.footer, "CENTER", -total / 2 + (i - 1) * (BUTTON_WIDTH + BUTTON_GAP), 0)
+    end
+end
+
+-- Up/Down through the cards, wrapping through Close when there is one.
+function List:SetNeighbors(count)
+    local items, close = self.items, self.opts.closeButton and CLOSE_ITEM or nil
+    for index = 1, count do
+        items[index].neighbors = {
+            PADDUP = index > 1 and index - 1 or close or count,
+            PADDDOWN = index < count and index + 1 or close or 1,
+            PADDLEFT = index,
+            PADDRIGHT = index,
+        }
+    end
+    if close then
+        items[close].neighbors = {
+            PADDUP = count > 0 and count or close,
+            PADDDOWN = count > 0 and 1 or close,
+            PADDLEFT = close,
+            PADDRIGHT = close,
+        }
+    end
+end
+
+-- Whether a navigation item is on screen right now.
+function List:ItemShown(itemIndex)
+    local item = itemIndex and self.items[itemIndex]
+    return item ~= nil and item.anchor:IsShown()
+end
+
+-- Reads the sets and lays the cards out. Returns how many there are.
+-- fresh: start over on the worn set (when the list opens), instead of
+-- keeping the selection.
+function List:Populate(fresh)
+    local selectedID = not fresh and self:SelectedSet() and self:SelectedSet().id
+    -- A Save waiting for its second press doesn't outlive the list closing.
+    if fresh then self:DisarmSave() end
+    self.sets = ns.GetSets()
+    local count = math.min(#self.sets, MAX_SETS)
+    local canBind = ns.CanBindToGamepadBar()
+    local selected, worn
+    for index, row in ipairs(self.rows) do
+        local set = index <= count and self.sets[index] or nil
+        row.set = set
+        row:SetShown(set ~= nil)
+        if set then
+            row.text:SetText(set.name)
+            -- Red: some of the set's items are in neither the bags nor the bank.
+            local color = set.numLost > 0 and RED_FONT_COLOR or NORMAL_FONT_COLOR
+            if color and color.GetRGB then row.text:SetTextColor(color:GetRGB()) end
+            row.icon:SetTexture(set.icon)
+            row.check:SetShown(set.isEquipped)
+            if set.id == selectedID then selected = index end
+            if set.isEquipped and not worn then worn = index end
+        end
+    end
+    self.empty:SetShown(count == 0)
+    self.footer:SetShown(count > 0)
+    self.content:SetHeight(math.max(1, count * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
+    self.count = count
+    self.canBind = canBind
+    self:LayoutButtons(canBind)
+    self:SetNeighbors(count)
+    -- Keep the selection on the same set; else the worn one, else the first.
+    -- (Selecting another set cancels a Save waiting for its second press.)
+    self:Select(selected or worn or (count > 0 and 1 or nil))
+    self:UpdateScroll()
+    return count
+end
+
+-- The height the host should give the list: the cards, then the buttons.
+function List:Height(cardsHeight)
+    if self.count == 0 then return 8 + math.max(60, self.empty:GetStringHeight() or 0) end
+    return (cardsHeight or self.content:GetHeight()) + BUTTONS_TOP_GAP + BUTTON_HEIGHT
+end
+
+-- A ScrollFrame keeps clipping to its child's old size until told it changed.
+function List:UpdateScroll()
+    local scroll = self.scroll
+    if scroll.UpdateScrollChildRect then scroll:UpdateScrollChildRect() end
+    local range = scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or 0
+    if (scroll:GetVerticalScroll() or 0) > range then scroll:SetVerticalScroll(range) end
+end
+
+-- Focus starts on the selected card (the worn set when the list opens).
+function List:StartItem()
+    if (self.count or 0) > 0 then return self.selected or 1 end
+    return self.opts.closeButton and CLOSE_ITEM or nil
+end
+
+-- Redraws after sets or gear change. The navigator keeps its place; if that
+-- card has just gone (a set was deleted), it moves to the selected one.
+function List:Refresh()
+    self:Populate()
+    local nav = self.nav
+    if self.opts.navWindow:IsShown() then
+        if not self:ItemShown(nav.index) then nav.index = self:StartItem() or 1 end
+        nav:Update()
+    end
+end
+
+function ns.CreateSetList(opts)
+    local list = setmetatable({ opts = opts, rows = {}, items = {}, sets = {}, count = 0 }, List)
+    local width = ns.SET_LIST_WIDTH
+    list.width = width
+
+    local scroll = CreateFrame("ScrollFrame", nil, opts.parent)
+    scroll:SetWidth(width)
+    local content = CreateFrame("Frame", nil, scroll)
+    content:SetSize(width, 1)
+    scroll:SetScrollChild(content)
+    -- The host sizes the scroll frame after this (anchors, heights).
+    scroll:SetScript("OnSizeChanged", function() list:UpdateScroll() end)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(frame, delta)
+        local range = frame:GetVerticalScrollRange() or 0
+        local offset = (frame:GetVerticalScroll() or 0) - delta * ns.ROW_PITCH
+        frame:SetVerticalScroll(math.max(0, math.min(offset, range)))
+    end)
+    list.scroll, list.content = scroll, content
+
+    list.empty = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    list.empty:SetWidth(width)
+    list.empty:SetJustifyH("CENTER")
+    list.empty:SetPoint("TOP", content, "TOP", 0, -4)
+    list.empty:SetText(opts.emptyText or "")
+    list.empty:Hide()
+
+    for index = 1, MAX_SETS do list:CreateRow(index) end
+    list:CreateButtons()
+
+    local nav = Kit.CreateFocusNavigator(opts.navWindow, {
+        onClose = opts.onClose,
+        titlePlate = opts.titlePlate,
+        -- Override bindings only: the list never captures the gamepad, so
+        -- the sticks, triggers and shoulder buttons keep working.
+        bindingsOnly = true,
+        scrollFrame = scroll,
+        content = content,
+    })
+    list.nav = nav
+    for index, row in ipairs(list.rows) do
+        list.items[index] = { kind = "button", anchor = row, offset = 2, control = row.equipControl,
+            label = EQUIP_LABEL }
+        nav:AddItem(list.items[index])
+    end
+    if opts.closeButton then
+        list.items[CLOSE_ITEM] = { kind = "close", anchor = opts.closeButton, offset = 2, noScroll = true }
+        nav:AddItem(list.items[CLOSE_ITEM])
+    end
+
+    -- The focused card is the selected one; the face buttons act on it, and
+    -- the legend lists them. D-pad Left from a card goes to the host (the
+    -- side panel hands the gamepad back to the Character window). These wrap
+    -- the navigator on this instance only; GamepadKit stays unchanged.
+    local function OnCard(navigator)
+        local index = navigator.index
+        return index and index <= MAX_SETS and list.rows[index].set and index or nil
+    end
+    local backLabel = opts.backLabel or ns.GameString("CLOSE", "Close")
+    local update = nav.Update
+    nav.Update = function(navigator)
+        local index = navigator.active and OnCard(navigator)
+        if index then list:Select(index) end
+        update(navigator)
+        if not (index and navigator.legend and navigator.legend:IsShown()) then return end
+        local set = list.rows[index].set
+        local prompts = {}
+        if not set.isEquipped then prompts[#prompts + 1] = Kit.Prompt("PAD1", EQUIP_LABEL, LEGEND_GLYPH_SIZE, "A") end
+        if list.canBind then prompts[#prompts + 1] = Kit.Prompt("PAD3", BIND_LABEL, LEGEND_GLYPH_SIZE, "X") end
+        if not set.isEquipped then
+            prompts[#prompts + 1] = Kit.Prompt("PAD4", list.saveArmed and (SAVE_LABEL .. "?") or SAVE_LABEL,
+                LEGEND_GLYPH_SIZE, "Y")
+        end
+        prompts[#prompts + 1] = Kit.Prompt("PAD2", backLabel, LEGEND_GLYPH_SIZE, "B")
+        local text = navigator.legend.text
+        text:SetText(table.concat(prompts, LEGEND_SPACER))
+        navigator.legend:SetWidth(math.max(200, (text:GetStringWidth() or 0) + 56))
+    end
+    local handle = nav.HandleButton
+    nav.HandleButton = function(navigator, key)
+        local index = OnCard(navigator)
+        if index then
+            if key == "PADDLEFT" and opts.onLeft then
+                opts.onLeft()
+                return true
+            elseif key == "PAD3" then
+                local set = list.rows[index].set
+                if list.canBind and opts.onBind and not InCombatLockdown() then opts.onBind(set) end
+                return true
+            elseif key == "PAD4" then
+                list:Save(true)
+                navigator:Update()
+                return true
+            end
+        end
+        return handle(navigator, key)
+    end
+    return list
+end

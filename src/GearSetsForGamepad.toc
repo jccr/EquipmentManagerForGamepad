@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Gear Sets for Gamepad
+## Notes: Lists your saved equipment sets and equips them with the gamepad, which the gamepad Character window can't.
+## Author: jccr
+## Version: 0.1.0
+## SavedVariablesPerCharacter: GearSetsForGamepadDB
+
+# Embedded library (copied unchanged from TotemBarForGamepad)
+GamepadKit\GamepadKit.lua
+GamepadKit\Glyphs.lua
+GamepadKit\FocusNav.lua
+GamepadKit\BindPrompt.lua
+
+Core.lua
+GearSets.lua
+SetList.lua
+Window.lua
+Docked.lua
+Settings.lua
+Events.lua
