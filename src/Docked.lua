@@ -48,18 +48,38 @@ panel:SetSize(233, 316)
 panel:SetFrameStrata("DIALOG")
 panel:EnableMouse(true)
 panel:Hide()
--- Covers Blizzard's empty list (and anything under the tab, like a bank
--- window), in the dark of the tab's own background.
-local background = panel:CreateTexture(nil, "BACKGROUND")
+-- The look of Blizzard's gamepad dropdown menus: their dark rounded
+-- background (MenuStyle1Mixin, Blizzard_Menu/Mainline/MenuTemplates.lua),
+-- and, while the list has the gamepad, the glow the gamepad UI puts behind a
+-- focused menu (FrameGlowTable.MenuProxyTemplate,
+-- Blizzard_SharedXMLBase/FocusEffects.lua). The background also covers
+-- Blizzard's empty list and anything under the tab, like a bank window.
+local BACKGROUND_ATLAS = "common-dropdown-bg"
+local GLOW_ATLAS = "gamepad-menuproxy-focus-prototype"
+local background = panel:CreateTexture(nil, "BACKGROUND", nil, -7)
 background:SetPoint("TOPLEFT", INSET, -INSET)
 background:SetPoint("BOTTOMRIGHT", -INSET, 0)
-background:SetColorTexture(0.03, 0.03, 0.03, 0.96)
+if not (Kit.AtlasExists(BACKGROUND_ATLAS) and background:SetAtlas(BACKGROUND_ATLAS) ~= false) then
+    background:SetColorTexture(0.03, 0.03, 0.03, 0.96)
+end
 
--- FocusNav runs on this layer: shown means the list has the gamepad. Its
--- glow outlines the panel, so you can see which side has the D-pad.
+-- Blizzard places a menu's background 10 out and 3 up from the menu, and its
+-- glow 18 out and 13 up (17 and 7 at the bottom right): relative to the
+-- background that's 8 out and 10 up, 7 out and 4 down.
+local glow = panel:CreateTexture(nil, "BACKGROUND", nil, -8)
+glow:SetPoint("TOPLEFT", background, "TOPLEFT", -8, 10)
+glow:SetPoint("BOTTOMRIGHT", background, "BOTTOMRIGHT", 7, -4)
+local hasGlow = Kit.AtlasExists(GLOW_ATLAS)
+if hasGlow then glow:SetAtlas(GLOW_ATLAS) end
+glow:Hide()
+
+-- FocusNav runs on this layer: shown means the list has the gamepad, and
+-- the glow shows so you can see which side has the D-pad.
 local focus = CreateFrame("Frame", "EquipmentManagerForGamepadDockedFocus", panel)
 focus:SetAllPoints(panel)
 focus:Hide()
+focus:SetScript("OnShow", function() glow:SetShown(hasGlow) end)
+focus:SetScript("OnHide", function() glow:Hide() end)
 
 local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 6)
@@ -117,6 +137,9 @@ list = ns.CreateSetList({
     end,
 })
 ns.dockedList = list
+-- GamepadKit's own glow (the Game Menu's, sized for a dialog border) gives
+-- way to the menu glow above; it stays in place, just unseen.
+if list.nav.glow then list.nav.glow:SetAlpha(0) end
 list.scroll:SetPoint("TOP", panel, "TOP", 0, -LIST_TOP)
 
 -- The cards scroll when they don't all fit above the hint.

@@ -322,3 +322,12 @@ end
 PaperDollFrame.EquipmentManagerPane.NewSet = CreateFrame("Button")
 SMARTNAV_BUTTON = nil
 SmartNavigation = { GetCurrentButton = function() return SMARTNAV_BUTTON end }
+
+-- Textures remember their frame (regions) and atlas, for art checks.
+function Widget:CreateTexture()
+    local t = New("Texture")
+    self.regions = self.regions or {}
+    self.regions[#self.regions + 1] = t
+    return t
+end
+function Widget:SetAtlas(atlas) self.atlas = atlas return true end

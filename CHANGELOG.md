@@ -14,7 +14,7 @@ First release.
   Moving off the list with the D-pad, or B, goes back to the Character
   window; Up from New Set, or a click on a set, comes back.
 - **Save a set** with what you're wearing, after changing pieces with the
-  slot flyouts. Press Y, then Y again; moving to another set cancels. It
+  slot flyouts. Press Y, then Y again within 5 seconds; moving to another set cancels. It
   works on the set you're wearing too, and says when a save fails. The
   set's ignored slots stay ignored.
 - **Bind a set to the gamepad action bars** with X.

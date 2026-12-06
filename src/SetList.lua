@@ -18,9 +18,9 @@ local _, ns = ...
 -- Save overwrites the selected set with what you're wearing, so it asks for
 -- a second press instead of Blizzard's confirmation popup: a StaticPopup
 -- shown from addon code risks tainting the game's popups and its gamepad
--- layer. The second press can come any time until you move to another set
--- or close the list (a 5 s limit ran out while the question was still being
--- read, so Y just asked again). Save is offered on the set you're wearing
+-- layer. The second press has 5 seconds; when they run out the player is
+-- told the save was cancelled (moving to another set or closing the list
+-- cancels too, quietly). Save is offered on the set you're wearing
 -- too: the game can call a set worn when the change doesn't show in its
 -- item list (an enchant, a gem), and Blizzard's own Save works then after a
 -- flyout change. Equip isn't offered on the worn set.
@@ -81,6 +81,7 @@ local BIND_LABEL = "Bind"
 
 -- Navigation items: the cards, then Close.
 local CLOSE_ITEM = MAX_SETS + 1
+local SAVE_CONFIRM_SECONDS = 5
 -- The footer legend, as GamepadKit's FocusNav draws it.
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
 
@@ -174,6 +175,15 @@ function List:Save()
         local question = ns.GameString("CONFIRM_SAVE_EQUIPMENT_SET", "Save %s with the gear you're wearing?")
         local ok, text = pcall(string.format, question, set.name)
         ns.Message((ok and text or question) .. " Press " .. Kit.Glyph("PAD4", 20, "Y") .. " again.")
+        -- Each arming gets its own token, so an old timer can't cancel a
+        -- newer question.
+        local token = {}
+        self.saveToken = token
+        C_Timer.After(SAVE_CONFIRM_SECONDS, function()
+            if self.saveToken ~= token or not self.saveArmed then return end
+            self:DisarmSave()
+            ns.Message("Save cancelled: " .. set.name .. " wasn't changed.")
+        end)
         return
     end
     self:DisarmSave()
@@ -187,7 +197,7 @@ end
 
 function List:DisarmSave()
     if not self.saveArmed then return end
-    self.saveArmed = nil
+    self.saveArmed, self.saveToken = nil, nil
     -- The legend's "Save?" goes back to "Save".
     if self.nav and self.nav.active then self.nav:Update() end
 end

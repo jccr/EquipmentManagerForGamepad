@@ -13,7 +13,7 @@ of its own anywhere else. For World of Warcraft (WoW Forever client).
   the legend at the bottom shows what each button does:
   - **A** equips it.
   - **Y** saves it. Changed a piece with the slot flyouts? Press Y, read
-    the question, and press Y again: the set now holds what you're wearing.
+    the question, and press Y again within 5 seconds: the set now holds what you're wearing.
     Moving to another set cancels it. Slots the set ignores (a shirt,
     a tabard) stay ignored.
   - **X** binds it to the gamepad action bars (while they're shown): press
