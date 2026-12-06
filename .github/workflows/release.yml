@@ -20,7 +20,7 @@ jobs:
       - name: Check version and changelog
         run: |
           version="${GITHUB_REF_NAME#v}"
-          toc_version=$(sed -n 's/^## Version: *//p' src/GearSetsForGamepad.toc | tr -d '\r')
+          toc_version=$(sed -n 's/^## Version: *//p' src/EquipmentManagerForGamepad.toc | tr -d '\r')
           if [ "$toc_version" != "$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME doesn't match the TOC's ## Version ($toc_version)."
             exit 1
@@ -57,16 +57,16 @@ jobs:
 
       - name: Package the addon
         run: |
-          mkdir -p dist/GearSetsForGamepad
-          cp -R src/. dist/GearSetsForGamepad/
+          mkdir -p dist/EquipmentManagerForGamepad
+          cp -R src/. dist/EquipmentManagerForGamepad/
           find dist -name .DS_Store -delete
-          cd dist && zip -qr "GearSetsForGamepad-$VERSION.zip" GearSetsForGamepad
+          cd dist && zip -qr "EquipmentManagerForGamepad-$VERSION.zip" EquipmentManagerForGamepad
 
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/GearSetsForGamepad-$VERSION.zip" \
-            --title "Gear Sets for Gamepad $VERSION" \
+          gh release create "$GITHUB_REF_NAME" "dist/EquipmentManagerForGamepad-$VERSION.zip" \
+            --title "Equipment Manager for Gamepad $VERSION" \
             --notes-file release-notes.md \
             --verify-tag

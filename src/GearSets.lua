@@ -55,7 +55,6 @@ function ns.GetSets()
         end
     end
     for _, info in ipairs(rest) do sets[#sets + 1] = info end
-    ns.lastSetCount = #sets
     return sets
 end
 
@@ -75,7 +74,6 @@ function ns.EquipSet(set)
         ns.lastError = tostring(err)
         return false
     end
-    ns.lastEquipped = set.name
     return true
 end
 
@@ -88,7 +86,12 @@ end
 local FIRST_SLOT, LAST_SLOT = 1, 19
 
 function ns.SaveSet(set)
-    if InCombatLockdown() or not (set and Api("SaveEquipmentSet")) then return false end
+    ns.lastError = nil
+    if InCombatLockdown() then return false end
+    if not (set and Api("SaveEquipmentSet")) then
+        ns.lastError = "the game's SaveEquipmentSet is missing"
+        return false
+    end
     local before = {}
     for slot = FIRST_SLOT, LAST_SLOT do
         before[slot] = Readable(Ask(Api("IsSlotIgnoredForSave"), slot)) == true
@@ -111,7 +114,6 @@ function ns.SaveSet(set)
         ns.lastError = tostring(err)
         return false
     end
-    ns.lastSaved = set.name
     return true
 end
 
@@ -140,7 +142,7 @@ end
 function ns.BindSet(set, onDone)
     local function Done(bound) if onDone then onDone(bound) end end
     if InCombatLockdown() or not set or not ns.CanBindToGamepadBar() then return false end
-    prompt = prompt or ns.GamepadKit.CreateBindPrompt("GearSetsForGamepadBindPrompt")
+    prompt = prompt or ns.GamepadKit.CreateBindPrompt("EquipmentManagerForGamepadBindPrompt")
     return prompt:Open({
         label = set.name,
         icon = set.icon,
@@ -151,10 +153,9 @@ function ns.BindSet(set, onDone)
             PlaceAction(slot)
             ClearCursor()
             -- An equipment set on a bar reads back as "equipmentset" (retail's
-            -- type name; checked on this client by /gearsets status).
+            -- type name; not yet seen on this client).
             local kind = Readable((GetActionInfo(slot)))
             local bound = kind == "equipmentset"
-            ns.lastBind = (kind or "nothing") .. " in slot " .. slot
             if bound then
                 ns.Message(set.name .. ": " .. combo)
             else

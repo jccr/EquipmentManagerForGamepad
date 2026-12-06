@@ -1,4 +1,4 @@
-# Developing Gear Sets for Gamepad
+# Developing Equipment Manager for Gamepad
 
 ## Repo layout
 
@@ -9,11 +9,11 @@ src/        the addon, exactly as it's installed (TOC and Lua)
   Core.lua       settings, defaults, secret-value and message helpers
   GearSets.lua   reading, equipping and binding sets (C_EquipmentSet)
   SetList.lua    the set list (rows, gamepad navigation), used by both:
-  Window.lua     the Gear Sets window
+  Window.lua     the Equipment Manager window
   Docked.lua     the list in the Character window's Equipment Manager tab
-  Settings.lua   Options > AddOns > Gear Sets for Gamepad, key binding names
-  Events.lua     game events and /gearsets
-  Bindings.xml   the Show Gear Sets key binding
+  Settings.lua   Options > AddOns > Equipment Manager for Gamepad, key binding names
+  Events.lua     game events
+  Bindings.xml   the Show Equipment Manager key binding
 test/       offline test suite
 Justfile    test and build recipes
 CHANGELOG.md  what changed in each version
@@ -35,7 +35,7 @@ just test     # run the offline test suite against src/
 just build    # test, then install src/ into the game's AddOns folder
 ```
 
-`just build` mirrors `src/` into the game's AddOns folder as `GearSetsForGamepad`
+`just build` mirrors `src/` into the game's AddOns folder as `EquipmentManagerForGamepad`
 (`rsync` on macOS, `robocopy /MIR` on Windows). The AddOns folder is:
 
 - macOS: `/Applications/World of Warcraft/_forever_/Interface/AddOns`
@@ -80,7 +80,7 @@ Ours, on our own frame, win while it's open (verified in game 2026-12-05).
 So focus is managed explicitly. The panel's `focus` child is the FocusNav
 window, and shown means we hold the D-pad and face buttons. It shows when
 the tab opens (if there are sets). D-pad Left from a set or B hides it, and
-the Show Gear Sets binding shows it again. LB/RB are never ours. Combat
+the Show Equipment Manager binding shows it again. LB/RB are never ours. Combat
 releases it. Blizzard's New Set popup hides the panel while it's open.
 
 **The lists.** Each has one row per possible set (`MAX_EQUIPMENT_SETS_PER_PLAYER`,
@@ -98,16 +98,15 @@ docs don't mark it protected.
 **Binding.** GamepadKit's `BindPrompt` (a look-alike of Blizzard's, which
 can't be started from addon code) returns the gamepad bar slot.
 `PickupEquipmentSet` then `PlaceAction` puts the set there. The result is
-read back with `GetActionInfo`, and `/gearsets status` shows it ("Last
-bind").
+read back with `GetActionInfo`: anything but "equipmentset" shows the
+game's "couldn't bind" message.
 
 **Still to verify in game** (none of this has been seen yet):
 
 - Panel on the tab: it covers the empty list, New Set shows under it, the
   legend sits under the window without hiding New Set, the 225-wide cards
   fit. Up from New Set: `SmartNavigation:GetCurrentButton()` should be
-  `EquipmentManagerPane.NewSet` while Blizzard's cursor is on it (`/gearsets
-  status` says "Blizzard's cursor on New Set"); then D-pad Up comes back to
+  `EquipmentManagerPane.NewSet` while Blizzard's cursor is on it; then D-pad Up comes back to
   the last set. (Down past the last set releases the gamepad, but
   Blizzard's cursor doesn't land on New Set: seen 2026-12-05.) Earlier (2026-12-05) a MEDIUM panel there drew
   nothing while ForeverBank's MEDIUM window did; the DIALOG one should. Blizzard's sheet gets the D-pad back after Left or B. Our footer
@@ -135,15 +134,15 @@ restrictions still need checking in game.
 
 1. Add the version's section to `CHANGELOG.md` (`## 1.2.3`), written for
    players.
-2. Set `## Version: 1.2.3` in `src/GearSetsForGamepad.toc`.
+2. Set `## Version: 1.2.3` in `src/EquipmentManagerForGamepad.toc`.
 3. Commit, tag and push:
 
    ```sh
-   git tag -a v1.2.3 -m "Gear Sets for Gamepad 1.2.3"
+   git tag -a v1.2.3 -m "Equipment Manager for Gamepad 1.2.3"
    git push origin main v1.2.3
    ```
 
 Pushing the tag runs `.github/workflows/release.yml`. It checks the tag
 against the TOC version and the changelog, runs the tests, and publishes a
-GitHub release with `GearSetsForGamepad-1.2.3.zip` (unzips into `Interface/AddOns`)
+GitHub release with `EquipmentManagerForGamepad-1.2.3.zip` (unzips into `Interface/AddOns`)
 and that version's changelog section as the notes.

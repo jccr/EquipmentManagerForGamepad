@@ -14,9 +14,10 @@ First release.
   Moving off the list with the D-pad, or B, goes back to the Character
   window; Up from New Set, or a click on a set, comes back.
 - **Save a set** with what you're wearing, after changing pieces with the
-  slot flyouts. Press Y twice; the set's ignored
-  slots stay ignored.
+  slot flyouts. Press Y, then Y again; moving to another set cancels. It
+  works on the set you're wearing too, and says when a save fails. The
+  set's ignored slots stay ignored.
 - **Bind a set to the gamepad action bars** with X.
-- **Show Gear Sets key binding** (into the list in the Character window, or
-  the window elsewhere), `/gearsets`, and the Show in Character Window and
+- **Show Equipment Manager key binding** (into the list in the Character
+  window, or the window elsewhere), and the Show in Character Window and
   Close After Equipping options.

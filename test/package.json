@@ -1,7 +1,7 @@
 {
   "name": "gear-sets-for-gamepad-testing",
   "version": "1.0.0",
-  "description": "Offline tests for Gear Sets for Gamepad (fengari + luaparse)",
+  "description": "Offline tests for Equipment Manager for Gamepad (fengari + luaparse)",
   "scripts": {
     "test": "./run-all.sh"
   },

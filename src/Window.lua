@@ -1,11 +1,11 @@
 local _, ns = ...
 
 -- ---------------------------------------------------------------------------
--- The Gear Sets window
+-- The Equipment Manager window
 -- ---------------------------------------------------------------------------
 -- The set list in a dialog of its own, for when the Character window isn't
--- open (Docked.lua shows the list on its tab). Opened by the Show Gear Sets
--- key binding, /gearsets, or Options. Out of combat only: while open it holds
+-- open (Docked.lua shows the list on its tab). Opened by the Show Equipment Manager
+-- key binding, a /click macro, or Options. Out of combat only: while open it holds
 -- the D-pad and face buttons through override bindings, which can't change
 -- in combat, so combat closes it.
 local CLOSE_WIDTH, CLOSE_HEIGHT = 140, 26
@@ -20,7 +20,7 @@ local EMPTY_TEXT = "You have no saved equipment sets.\n\nSave one with New Set i
 -- The dialog: the Game Menu's border and title plate, like TotemBarForGamepad's
 -- guide windows. Escape closes it; it can be dragged.
 -- ---------------------------------------------------------------------------
-local window = CreateFrame("Frame", "GearSetsForGamepadWindow", UIParent)
+local window = CreateFrame("Frame", "EquipmentManagerForGamepadWindow", UIParent)
 ns.window = window
 window:SetSize(WIDTH, 300)
 window:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
@@ -36,7 +36,7 @@ window:SetScript("OnDragStop", function(self)
     self:SetUserPlaced(false)
 end)
 window:Hide()
-if UISpecialFrames then table.insert(UISpecialFrames, "GearSetsForGamepadWindow") end
+if UISpecialFrames then table.insert(UISpecialFrames, "EquipmentManagerForGamepadWindow") end
 
 local base = window:GetFrameLevel()
 local header = ns.AddDialogChrome(window, TITLE)
@@ -128,7 +128,7 @@ function ns.ShowWindow()
     ShowWindow()
 end
 
--- The Show Gear Sets binding: inside the Character window it moves the
+-- The Show Equipment Manager binding: inside the Character window it moves the
 -- gamepad into the docked list (Docked.lua); elsewhere it opens or closes
 -- this window.
 function ns.ToggleWindow()
@@ -139,7 +139,7 @@ end
 window:HookScript("OnHide", ns.HideTooltip)
 
 -- What key bindings and macros click: Key Bindings > AddOns > "Show Gear
--- Sets", or a macro with /click GearSetsForGamepadToggle on an action bar.
-local toggle = CreateFrame("Button", "GearSetsForGamepadToggle", UIParent)
+-- Sets", or a macro with /click EquipmentManagerForGamepadToggle on an action bar.
+local toggle = CreateFrame("Button", "EquipmentManagerForGamepadToggle", UIParent)
 toggle:RegisterForClicks("AnyDown")
 toggle:SetScript("OnClick", function() ns.ToggleWindow() end)

@@ -30,7 +30,7 @@ local _, ns = ...
 --   - D-pad Left from a set, or B, hands the gamepad back to the Character
 --     window (our bindings are cleared; LB/RB were never ours, so switching
 --     tabs always works and hides the list),
---   - the Show Gear Sets binding brings focus back.
+--   - the Show Equipment Manager binding brings focus back.
 local Kit = ns.GamepadKit
 local HINT_HEIGHT = 26
 local HINT_GLYPH_SIZE = 22
@@ -43,7 +43,7 @@ local LIST_TOP = 8
 local LIST_WIDTH = 225
 local EMPTY_TEXT = "No saved sets yet.\n\nSave the gear you're wearing with New Set below."
 
-local panel = CreateFrame("Frame", "GearSetsForGamepadDocked", UIParent)
+local panel = CreateFrame("Frame", "EquipmentManagerForGamepadDocked", UIParent)
 panel:SetSize(233, 316)
 panel:SetFrameStrata("DIALOG")
 panel:EnableMouse(true)
@@ -57,7 +57,7 @@ background:SetColorTexture(0.03, 0.03, 0.03, 0.96)
 
 -- FocusNav runs on this layer: shown means the list has the gamepad. Its
 -- glow outlines the panel, so you can see which side has the D-pad.
-local focus = CreateFrame("Frame", "GearSetsForGamepadDockedFocus", panel)
+local focus = CreateFrame("Frame", "EquipmentManagerForGamepadDockedFocus", panel)
 focus:SetAllPoints(panel)
 focus:Hide()
 
@@ -177,7 +177,7 @@ end
 -- Blizzard's (verified 2026-12-05). We only read where its cursor is
 -- (SmartNavigation:GetCurrentButton, Blizzard_GamepadSmartNavigation);
 -- nothing of it is hooked or changed.
-local backIn = CreateFrame("Button", "GearSetsForGamepadDockedBackIn", panel)
+local backIn = CreateFrame("Button", "EquipmentManagerForGamepadDockedBackIn", panel)
 backIn:SetScript("OnClick", function() Focus(list.count) end)
 
 local function NewSetHasCursor()
@@ -186,7 +186,6 @@ local function NewSetHasCursor()
     local ok, button = pcall(nav.GetCurrentButton, nav)
     return ok and ns.Readable(button) == pane.NewSet
 end
-ns.NewSetHasCursor = NewSetHasCursor
 
 -- Override bindings can't change in combat; entering combat drops it.
 ArmUp = function(want)
@@ -263,7 +262,7 @@ end)
 -- ---------------------------------------------------------------------------
 -- For the rest of the addon
 -- ---------------------------------------------------------------------------
--- The Show Gear Sets binding while docked: into the list, or back out.
+-- The Show Equipment Manager binding while docked: into the list, or back out.
 -- Returns false when the list isn't docked (the binding opens the window).
 function ns.DockedToggle()
     if not panel:IsShown() then return false end
@@ -277,61 +276,6 @@ function ns.RefreshDocked()
     Layout()
     if list.count == 0 and focus:IsShown() then Release() end
     UpdateHint()
-end
-
-function ns.DockedState()
-    if not panel:IsShown() then return "not shown" end
-    return focus:IsShown() and "shown, has the gamepad" or "shown, gamepad with the Character window"
-end
-
--- What the watcher sees, for /gearsets status: the tab, the gamepad UI, and
--- the sizes of the tab, Blizzard's list and our panel.
-local function Size(frame)
-    if not (frame and frame.GetSize) then return "none" end
-    local ok, width, height = pcall(frame.GetSize, frame)
-    width, height = ok and ns.Readable(width), ok and ns.Readable(height)
-    if not (width and height) then return "?" end
-    return string.format("%dx%d", width, height)
-end
-
--- One frame's drawing state: visible, rect (left,bottom width x height),
--- strata/level and effective alpha. For /gearsets debug.
-local function Describe(frame)
-    if not frame then return "none" end
-    local function Number(value) value = ns.Readable(value) return type(value) == "number" and value or nil end
-    local ok, left, bottom, width, height = pcall(frame.GetRect, frame)
-    local rect = "no rect"
-    if ok and Number(left) and Number(bottom) and Number(width) and Number(height) then
-        rect = string.format("%d,%d %dx%d", left, bottom, width, height)
-    end
-    local alpha = frame.GetEffectiveAlpha and Number(frame:GetEffectiveAlpha())
-    return string.format("%s, %s, %s/%s, alpha %s", frame:IsVisible() and "visible" or (frame:IsShown() and
-        "shown but not visible" or "hidden"), rect, tostring(frame:GetFrameStrata()), tostring(frame:GetFrameLevel()),
-        alpha and string.format("%.2f", alpha) or "?")
-end
-
-function ns.DockedDebugLines()
-    local row = list.rows[1]
-    return {
-        "Character window: " .. Describe(rawget(_G, "CharacterFrame")),
-        "Equipment Manager tab: " .. Describe(Pane()),
-        "Our side panel: " .. Describe(panel),
-        "Our list (scroll): " .. Describe(list.scroll),
-        "Our rows (content): " .. Describe(list.content),
-        "First set row: " .. Describe(row) .. (row.set and (" = " .. row.set.name) or " (no set)"),
-        "Chevron: " .. Describe(list.nav.chevron),
-        "Window list (scroll): " .. Describe(ns.windowList and ns.windowList.scroll),
-    }
-end
-
-function ns.DockedDiagnostics()
-    local pane = Pane()
-    local visible = pane and pane:IsVisible()
-    local read, onNewSet = pcall(NewSetHasCursor)
-    return string.format("Equipment Manager tab: %s, gamepad UI: %s, tab %s, Blizzard's list %s, our panel %s,"
-        .. " Blizzard's cursor on New Set: %s", pane and (visible and "open" or "closed") or "not found",
-        GamepadUIOn() and "on" or "off", Size(pane), Size(pane and pane.ScrollBox), Size(panel),
-        read and (onNewSet and "yes" or "no") or "?")
 end
 
 -- Turning the option off undocks at once (the watcher would within 0.1 s).

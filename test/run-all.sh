@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline tests for Gear Sets for Gamepad.
+# Offline tests for Equipment Manager for Gamepad.
 #   ./run-all.sh [addon dir]    (default: ../src)
 cd "$(dirname "$0")" || exit 1
 ADDON=${1:-../src}

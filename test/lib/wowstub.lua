@@ -1,4 +1,4 @@
--- WoW API stand-ins for Gear Sets for Gamepad's full-load test. Frames remember what
+-- WoW API stand-ins for Equipment Manager for Gamepad's full-load test. Frames remember what
 -- matters to the tests (shown, alpha, scripts, events, values); any other
 -- widget method that looks like a setter is a no-op. Tests drive the game
 -- state through the globals in CAPS below. Model only what the addon uses,
@@ -128,7 +128,7 @@ function CreateSettingsButtonInitializer(name, text, onClick) return { name = na
 function CreateSettingsListSectionHeaderInitializer(text) return { header = text } end
 
 -- ---------------------------------------------------------------------------
--- Gear Sets for Gamepad additions
+-- Equipment Manager for Gamepad additions
 -- ---------------------------------------------------------------------------
 
 -- Scripts: Show/Hide run OnShow/OnHide on a change, like the client;
@@ -231,7 +231,7 @@ padBar.PageUnit = { actionBars = { topBar = Bar(100), leftBar = Bar(110), rightB
 function padBar:IsShown() return GAMEPAD_BAR end
 
 -- The key binding list (Key Bindings > AddOns).
-BINDING_LIST = { "CLICK GearSetsForGamepadToggle:LeftButton" }
+BINDING_LIST = { "CLICK EquipmentManagerForGamepadToggle:LeftButton" }
 function GetNumBindings() return #BINDING_LIST end
 function GetBinding(i) return BINDING_LIST[i] end
 function CreateKeybindingEntryInitializer(index) return { keybinding = index } end

@@ -1,9 +1,9 @@
 ## Interface: 16001
-## Title: Gear Sets for Gamepad
-## Notes: Lists your saved equipment sets and equips them with the gamepad, which the gamepad Character window can't.
+## Title: Equipment Manager for Gamepad
+## Notes: The Equipment Manager for the gamepad UI: lists your saved sets in the Character window, equips, saves and binds them.
 ## Author: jccr
 ## Version: 0.1.0
-## SavedVariablesPerCharacter: GearSetsForGamepadDB
+## SavedVariablesPerCharacter: EquipmentManagerForGamepadDB
 
 # Embedded library (copied unchanged from TotemBarForGamepad)
 GamepadKit\GamepadKit.lua

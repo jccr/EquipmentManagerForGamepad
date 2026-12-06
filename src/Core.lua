@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- ---------------------------------------------------------------------------
--- Gear Sets for Gamepad: shared basics
+-- Equipment Manager for Gamepad: shared basics
 -- ---------------------------------------------------------------------------
 -- With the gamepad UI on, the Character window's Equipment Manager tab shows
 -- an empty list: the sets are saved, but there is nothing to focus, so none
@@ -10,9 +10,9 @@ local _, ns = ...
 -- driven by the gamepad with GamepadKit's focus navigation: docked over the
 -- empty one in that tab, or in a window of its own anywhere else.
 
-ns.DISPLAY_NAME = "Gear Sets for Gamepad"
+ns.DISPLAY_NAME = "Equipment Manager for Gamepad"
 
--- Saved per character in GearSetsForGamepadDB.
+-- Saved per character in EquipmentManagerForGamepadDB.
 ns.defaults = {
     closeAfterEquip = true,
     dockInCharacter = true,
@@ -41,26 +41,20 @@ end
 
 -- The saved settings, or the defaults before ADDON_LOADED.
 function ns.DB()
-    return GearSetsForGamepadDB or ns.defaults
+    return EquipmentManagerForGamepadDB or ns.defaults
 end
 
 -- Fills in defaults for anything missing (tables copied). Migrations from
 -- earlier versions go before the defaults.
 function ns.LoadSettings()
-    GearSetsForGamepadDB = GearSetsForGamepadDB or {}
-    local db = GearSetsForGamepadDB
+    EquipmentManagerForGamepadDB = EquipmentManagerForGamepadDB or {}
+    local db = EquipmentManagerForGamepadDB
     for key, value in pairs(ns.defaults) do
         if db[key] == nil then
             db[key] = type(value) == "table" and CopyTable(value) or value
         end
     end
     for _, key in ipairs(OBSOLETE) do db[key] = nil end
-end
-
--- Chat output. Never call it from Settings callbacks: chat written from
--- inside Blizzard's Settings code taints its gamepad navigation.
-function ns.Print(text)
-    print("|cff3fa9ff" .. ns.DISPLAY_NAME .. "|r: " .. text)
 end
 
 -- Short messages in the middle of the screen, like the game's own.

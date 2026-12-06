@@ -1,4 +1,4 @@
-# Gear Sets for Gamepad
+# Equipment Manager for Gamepad
 
 # The recipes are sh. Git for Windows ships one, but doesn't put it on the
 # PATH that PowerShell sees, so point at it directly.
@@ -11,7 +11,7 @@ default_addons := if os() == "windows" {
     "/Applications/World of Warcraft/_forever_/Interface/AddOns"
 }
 addons := env("WOW_ADDONS", default_addons)
-dest := addons / "GearSetsForGamepad"
+dest := addons / "EquipmentManagerForGamepad"
 
 # List the recipes
 default:

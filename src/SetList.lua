@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- ---------------------------------------------------------------------------
--- A list of gear sets, driven by mouse or gamepad
+-- A list of equipment sets, driven by mouse or gamepad
 -- ---------------------------------------------------------------------------
 -- Laid out like Blizzard's own Equipment Manager cards: a card per saved set
 -- (icon, name, red when items are missing, a tick on the set you're wearing,
@@ -18,11 +18,15 @@ local _, ns = ...
 -- Save overwrites the selected set with what you're wearing, so it asks for
 -- a second press instead of Blizzard's confirmation popup: a StaticPopup
 -- shown from addon code risks tainting the game's popups and its gamepad
--- layer. Equip and Save aren't offered while you wear the set exactly, as
--- Blizzard greys its buttons out then.
+-- layer. The second press can come any time until you move to another set
+-- or close the list (a 5 s limit ran out while the question was still being
+-- read, so Y just asked again). Save is offered on the set you're wearing
+-- too: the game can call a set worn when the change doesn't show in its
+-- item list (an enchant, a gem), and Blizzard's own Save works then after a
+-- flyout change. Equip isn't offered on the worn set.
 --
--- Two of these exist: the Gear Sets window (Window.lua) and the panel on
--- the Character window's Equipment Manager tab (Docked.lua). Each builds a card for every set
+-- Two of these exist: the separate window (Window.lua) and the panel on the
+-- Character window's Equipment Manager tab (Docked.lua). Each builds a card for every set
 -- the game allows (MAX_EQUIPMENT_SETS_PER_PLAYER, 10 on this client) at load,
 -- so its navigation items never change; only which show, and where each
 -- D-pad direction leads, so focus never lands on a hidden one.
@@ -61,7 +65,6 @@ local CARD_LEFT, CARD_WIDTH, CARD_HEIGHT = 42, 152, 49
 local ROW_WIDTH, ROW_HEIGHT = CARD_LEFT + CARD_WIDTH, 44
 local TICK_INSET = 12
 local ROW_GAP = 6
-local SAVE_CONFIRM_SECONDS = 5
 ns.ROW_PITCH = ROW_HEIGHT + ROW_GAP
 ns.CARD_SPAN = CARD_LEFT + CARD_WIDTH
 -- The cards centered, with room for the empty-list text. Blizzard's tab is
@@ -158,32 +161,33 @@ function List:Equip(set)
 end
 
 -- First press arms it and says what it will do; a second press on the same
--- set within a few seconds saves.
+-- set saves. Every press says what happened, failures included.
 function List:Save()
     local set = self:SelectedSet()
-    if not set or set.isEquipped or InCombatLockdown() then return end
+    if not set then return end
+    if InCombatLockdown() then
+        ns.Message(ns.GameString("ERR_NOT_IN_COMBAT", "You can't do that while in combat."), true)
+        return
+    end
     if self.saveArmed ~= set.id then
         self.saveArmed = set.id
-        self.saveArmedAt = GetTime()
         local question = ns.GameString("CONFIRM_SAVE_EQUIPMENT_SET", "Save %s with the gear you're wearing?")
         local ok, text = pcall(string.format, question, set.name)
         ns.Message((ok and text or question) .. " Press " .. Kit.Glyph("PAD4", 20, "Y") .. " again.")
-        local armedAt = self.saveArmedAt
-        C_Timer.After(SAVE_CONFIRM_SECONDS, function()
-            if self.saveArmedAt == armedAt then self:DisarmSave() end
-        end)
         return
     end
     self:DisarmSave()
     if ns.SaveSet(set) then
         Play("IG_CHARACTER_INFO_TAB")
         ns.Message(set.name .. ": " .. ns.GameString("SAVED", "Saved"))
+    else
+        ns.Message("Couldn't save " .. set.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
     end
 end
 
 function List:DisarmSave()
     if not self.saveArmed then return end
-    self.saveArmed, self.saveArmedAt = nil, nil
+    self.saveArmed = nil
     -- The legend's "Save?" goes back to "Save".
     if self.nav and self.nav.active then self.nav:Update() end
 end
@@ -434,10 +438,8 @@ function ns.CreateSetList(opts)
         local prompts = {}
         if not set.isEquipped then prompts[#prompts + 1] = Kit.Prompt("PAD1", EQUIP_LABEL, LEGEND_GLYPH_SIZE, "A") end
         if list.canBind then prompts[#prompts + 1] = Kit.Prompt("PAD3", BIND_LABEL, LEGEND_GLYPH_SIZE, "X") end
-        if not set.isEquipped then
-            prompts[#prompts + 1] = Kit.Prompt("PAD4", list.saveArmed and (SAVE_LABEL .. "?") or SAVE_LABEL,
-                LEGEND_GLYPH_SIZE, "Y")
-        end
+        prompts[#prompts + 1] = Kit.Prompt("PAD4", list.saveArmed and (SAVE_LABEL .. "?") or SAVE_LABEL,
+            LEGEND_GLYPH_SIZE, "Y")
         prompts[#prompts + 1] = Kit.Prompt("PAD2", backLabel, LEGEND_GLYPH_SIZE, "B")
         local text = navigator.legend.text
         text:SetText(table.concat(prompts, LEGEND_SPACER))
