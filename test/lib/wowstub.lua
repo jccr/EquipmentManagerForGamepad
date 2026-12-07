@@ -262,8 +262,10 @@ function GetBinding(i) return BINDING_LIST[i] end
 function CreateKeybindingEntryInitializer(index) return { keybinding = index } end
 
 -- Scroll frames (positions unknown offline: FocusNav skips scrolling).
-function Widget:GetTop() return nil end
-function Widget:GetBottom() return nil end
+function Widget:GetTop() return self.rect and self.rect.top end
+function Widget:GetBottom() return self.rect and self.rect.bottom end
+function Widget:GetLeft() return self.rect and self.rect.left end
+function Widget:GetRight() return self.rect and self.rect.right end
 function Widget:GetVerticalScroll() return self.scroll or 0 end
 function Widget:SetVerticalScroll(v) self.scroll = v end
 function Widget:GetVerticalScrollRange() return 0 end
@@ -365,6 +367,16 @@ end
 PaperDollFrame.EquipmentManagerPane.NewSet = CreateFrame("Button")
 SMARTNAV_BUTTON = nil
 SmartNavigation = { GetCurrentButton = function() return SMARTNAV_BUTTON end }
+-- Its chevron: a texture at 100..120 x 200..230, shown.
+SmartNavigation.Pointer = { Icon = CreateFrame("Frame") }
+SmartNavigation.Pointer.Icon.level = 3
+SmartNavigation.Pointer.Icon.Cursor = SmartNavigation.Pointer.Icon:CreateTexture()
+local cursorArt = SmartNavigation.Pointer.Icon.Cursor
+cursorArt.shown = true
+function cursorArt:GetLeft() return 100 end
+function cursorArt:GetRight() return 120 end
+function cursorArt:GetTop() return 230 end
+function cursorArt:GetBottom() return 200 end
 
 -- Textures remember their frame (regions) and atlas, for art checks.
 function Widget:CreateTexture()
@@ -385,3 +397,4 @@ function GetMacroItemIcons() end
 
 function UnitSex() return 2 end
 function Widget:SetHitRectInsets(l, r, t, b) self.hitInsets = { l, r, t, b } end
+function Widget:GetEffectiveScale() return 1 end

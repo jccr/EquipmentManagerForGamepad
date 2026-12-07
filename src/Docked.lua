@@ -326,6 +326,110 @@ NewSetHasCursor = function()
     return ok and ns.Readable(button) == pane.NewSet
 end
 
+-- Blizzard's cursor chevron on the covered New Set shows through our panel:
+-- it's drawn in TOOLTIP strata (SmartNavigation), above our DIALOG panel
+-- (seen in game, 2026-12-07). A patch of our own in TOOLTIP strata, just
+-- above it, hides it: placed every frame over where it is (its texture's
+-- rect, read only, plus its 4-pixel bob), shown only while the cursor is
+-- on the covered button. The patch redraws what's under it, cut to its
+-- size (it clips its children): the panel's background (its art, border
+-- line and all, at full size), and a copy of our glow on top, so the glow's line runs on unbroken (a plain black patch
+-- cut the line: seen in game, 2026-12-07). It reaches no further than the
+-- glow's outer edge. Our own chevron is raised above the patch.
+local BOB = 5
+local chevronPatch = CreateFrame("Frame", nil, panel)
+chevronPatch:SetFrameStrata("TOOLTIP")
+chevronPatch:SetClipsChildren(true)
+chevronPatch:Hide()
+local patchFill = CreateFrame("Frame", nil, chevronPatch)
+patchFill:SetAllPoints(background)
+local patchFillTexture = patchFill:CreateTexture(nil, "BACKGROUND", nil, -8)
+patchFillTexture:SetAllPoints()
+patchFillTexture:SetColorTexture(0, 0, 0, 1)
+-- The background's own art at its full size (its thin border line too: a
+-- plain black patch cut it while the list didn't have the gamepad, seen in
+-- game 2026-12-07).
+local patchBackground = patchFill:CreateTexture(nil, "BACKGROUND", nil, -7)
+patchBackground:SetAllPoints()
+if not (Kit.AtlasExists(BACKGROUND_ATLAS) and patchBackground:SetAtlas(BACKGROUND_ATLAS) ~= false) then
+    patchBackground:SetColorTexture(0.03, 0.03, 0.03, 0.96)
+end
+local glowCopy = CreateFrame("Frame", nil, chevronPatch)
+glowCopy:SetScale(GLOW_SCALE)
+glowCopy:SetPoint("TOPLEFT", background, "TOPLEFT", -8 / GLOW_SCALE, 10 / GLOW_SCALE)
+glowCopy:SetPoint("BOTTOMRIGHT", background, "BOTTOMRIGHT", 7 / GLOW_SCALE, -4 / GLOW_SCALE)
+local glowCopyTextures = {}
+for sublevel, blend in ipairs({ "BLEND", "ADD", "ADD" }) do
+    local texture = glowCopy:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    texture:SetAllPoints()
+    if hasGlow then texture:SetAtlas(GLOW_ATLAS) end
+    texture:SetBlendMode(blend)
+    glowCopyTextures[sublevel] = texture
+end
+
+-- The copy shows as the glow does, in its color.
+local function SyncGlowCopy()
+    glowCopy:SetShown(glow:IsShown())
+    glowCopy:SetAlpha(glow:GetAlpha())
+    for i, texture in ipairs(glowTextures) do
+        if texture.GetVertexColor then glowCopyTextures[i]:SetVertexColor(texture:GetVertexColor()) end
+    end
+end
+
+-- Where Blizzard's chevron is drawn, in UIParent coordinates, or nil.
+local function BlizzardChevronRect()
+    local nav = rawget(_G, "SmartNavigation")
+    local pointer = nav and nav.Pointer
+    local icon = pointer and pointer.Icon
+    local art = icon and icon.Cursor
+    if not (art and art:IsVisible()) then return nil end
+    local left, right, top, bottom = art:GetLeft(), art:GetRight(), art:GetTop(), art:GetBottom()
+    if not (left and right and top and bottom) then return nil end
+    local scale = art:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return left * scale, right * scale, top * scale, bottom * scale, icon:GetFrameLevel()
+end
+
+local function UpdateChevronPatch()
+    local read, onNewSet = pcall(NewSetHasCursor)
+    local ok, left, right, top, bottom, level
+    if read and onNewSet and panel:IsShown() then ok, left, right, top, bottom, level = pcall(BlizzardChevronRect) end
+    if not (ok and left) then
+        chevronPatch:Hide()
+        return
+    end
+    -- Its bob, then no further than the glow's outer edge.
+    left, right = left - BOB, right + BOB
+    local edge = glow
+    local eLeft, eRight, eTop, eBottom = edge:GetLeft(), edge:GetRight(), edge:GetTop(), edge:GetBottom()
+    if eLeft and eRight and eTop and eBottom then
+        local toUI = edge:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        left, right = math.max(left, eLeft * toUI), math.min(right, eRight * toUI)
+        top, bottom = math.min(top, eTop * toUI), math.max(bottom, eBottom * toUI)
+    end
+    if right <= left or top <= bottom then
+        chevronPatch:Hide()
+        return
+    end
+    local scale = chevronPatch:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    chevronPatch:ClearAllPoints()
+    chevronPatch:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / scale, top / scale)
+    chevronPatch:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right / scale, bottom / scale)
+    local base = math.min(9990, (level or 0) + 5)
+    chevronPatch:SetFrameLevel(base)
+    patchFill:SetFrameLevel(base + 1)
+    glowCopy:SetFrameLevel(base + 2)
+    SyncGlowCopy()
+    local ours = list.nav.chevron
+    if ours and ours:GetFrameLevel() <= base + 2 then ours:SetFrameLevel(base + 4) end
+    chevronPatch:Show()
+end
+panel:SetScript("OnUpdate", function()
+    if not pcall(UpdateChevronPatch) then chevronPatch:Hide() end
+end)
+panel:HookScript("OnHide", function() chevronPatch:Hide() end)
+ns.dockedChevronPatch = chevronPatch
+ns.dockedBackground = background
+
 
 
 -- ---------------------------------------------------------------------------

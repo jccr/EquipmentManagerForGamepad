@@ -335,6 +335,20 @@ expect("side panel: Up isn't ours while Blizzard's cursor is elsewhere", OVERRID
 SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
 Frame()
 expect("side panel: Blizzard's cursor onto its covered New Set: ours takes over", DF:IsShown() and DL.nav.index == DL.newItem, true)
+local patch = NS.dockedChevronPatch
+D.scripts.OnUpdate(D, 0.016)
+expect("side panel: a patch over Blizzard's chevron", patch ~= nil and patch:IsShown(), true)
+expect("side panel: patch covers it (and its bob)", patch.point[4] == 125 and patch.point[5] == 200, true)
+expect("side panel: our chevron above the patch", DL.nav.chevron:GetFrameLevel() > patch:GetFrameLevel(), true)
+-- Kept inside the panel's background (not over its edge and glow).
+NS.dockedBackground.rect = { left = 110, right = 300, top = 600, bottom = 100 }
+D.scripts.OnUpdate(D, 0.016)
+expect("side panel: patch stops at the background's edge", patch.point[4] == 125 and patch:IsShown(), true)
+NS.dockedBackground.rect = nil
+SMARTNAV_BUTTON = nil
+D.scripts.OnUpdate(D, 0.016)
+expect("side panel: cursor elsewhere, no patch", patch:IsShown(), false)
+SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
 -- While it's there, Down from New Set and Up from the first set wrap.
 Press("PADDDOWN")
 expect("side panel: cursor hidden: Down from New Set wraps to the first set", DF:IsShown() and DL.nav.index, 1)
