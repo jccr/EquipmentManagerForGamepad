@@ -383,9 +383,4 @@ function GetLooseMacroItemIcons(t) for i = 1, 50 do t[#t + 1] = 2000 + i end end
 function GetMacroIcons() end
 function GetMacroItemIcons() end
 
--- The spec ("Enhancement"), for set names.
 function UnitSex() return 2 end
-C_SpecializationInfo = {
-    GetSpecialization = function() return SPEC_INDEX or 2 end,
-    GetSpecializationInfo = function(i) return 260 + i, ({ "Elemental", "Enhancement", "Restoration" })[i] end,
-}

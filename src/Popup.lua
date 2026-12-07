@@ -12,7 +12,7 @@ local _, ns = ...
 --     (the gear you're wearing first), with a chevron the D-pad moves, LB/RB
 --     paging, and A picking an icon,
 --   - Y creates the set (or saves the changes), B cancels; with no name
---     typed, a new set is named after your spec (shown greyed in the box).
+--     typed, a new set is named after your class (shown greyed in the box).
 -- Why our own grid: Blizzard's can't be scrolled from addon code without
 -- tainting its buttons (its scroll arrows act on mouse down, so a secure
 -- click can't press them), and the taint would reach Blizzard's gamepad
@@ -308,18 +308,10 @@ local function TypedName(popup)
     return (text:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
--- Your spec's name ("Enhancement"), else your class's; then "Enhancement 2"
--- and on if that's taken.
+-- Your class's name ("Shaman"), then "Shaman 2" and on if that's taken.
+-- (The spec's name can't be read on this client: the game returns none.)
 local function SuggestedName()
     local base
-    local spec = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization
-    if spec then
-        local okIndex, index = pcall(spec)
-        if okIndex and type(index) == "number" and index > 0 then
-            local okInfo, _, name = pcall(C_SpecializationInfo.GetSpecializationInfo, index, false, false, nil, UnitSex("player"))
-            if okInfo and type(name) == "string" and name ~= "" then base = name end
-        end
-    end
     base = base or UnitClass("player") or "Set"
     local name, n = base, 1
     while C_EquipmentSet.GetEquipmentSetID(name) do

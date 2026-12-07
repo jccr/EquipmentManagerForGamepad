@@ -514,25 +514,25 @@ for _ = 1, 8 do Press("PADDDOWN") end
 Press("PAD1")
 expect("popup: A picks the icon under the chevron", select(3, State()), "spell_83")
 -- Y with no name: the popup closes through Blizzard's Cancel and we create
--- the set, named after the spec, with the picked icon.
+-- the set, named after the class, with the picked icon.
 local NAME = ""
 GearManagerPopupFrame.BorderBox.IconSelectorEditBox = CreateFrame("EditBox")
 GearManagerPopupFrame.BorderBox.IconSelectorEditBox.GetText = function() return NAME end
 GearManagerPopupFrame.BorderBox.CancelButton:SetScript("OnClick", function() POPUP_CANCEL = true GearManagerPopupFrame:Hide() end)
 GearManagerPopupFrame.mode = 1
 Frame()
-expect("popup: the suggested name greyed in the empty box", P.placeholder:IsShown() and P.placeholder:GetText(), "Enhancement")
+expect("popup: the suggested name greyed in the empty box", P.placeholder:IsShown() and P.placeholder:GetText(), "Shaman")
 local setsBefore = #SETS
 Press("PAD4")
 expect("popup: Y closes it through Blizzard's Cancel", POPUP_CANCEL == true and not GearManagerPopupFrame:IsShown(), true)
 expect("popup: Y created the set, named and with our icon", #SETS == setsBefore + 1
-  and SETS[#SETS].name .. "|" .. SETS[#SETS].icon, "Enhancement|spell_83")
+  and SETS[#SETS].name .. "|" .. SETS[#SETS].icon, "Shaman|spell_83")
 Frame()
 GearManagerPopupFrame:Show()
 Frame()
-expect("popup: next suggestion skips the taken name", P.placeholder:GetText(), "Enhancement 2")
+expect("popup: next suggestion skips the taken name", P.placeholder:GetText(), "Shaman 2")
 -- A typed name that's taken: nothing happens, the popup stays.
-NAME = "Enhancement"
+NAME = "Shaman"
 POPUP_CANCEL = false
 Frame()
 expect("popup: typing hides the suggestion", P.placeholder:IsShown(), false)
@@ -540,7 +540,7 @@ Press("PAD4")
 expect("popup: a taken name keeps it open", GearManagerPopupFrame:IsShown() and #SETS == setsBefore + 1 and not POPUP_CANCEL, true)
 -- Editing: renames the set, keeping its icon unless one is picked.
 GearManagerPopupFrame.mode = 2
-GearManagerPopupFrame.origName = "Enhancement"
+GearManagerPopupFrame.origName = "Shaman"
 NAME = "  Tank  "
 Press("PAD4")
 expect("popup: Y in Edit renames the set", SETS[#SETS].name .. "|" .. tostring(GearManagerPopupFrame:IsShown()), "Tank|false")
