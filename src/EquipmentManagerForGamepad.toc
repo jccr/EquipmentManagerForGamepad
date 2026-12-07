@@ -2,10 +2,10 @@
 ## Title: Equipment Manager for Gamepad
 ## Notes: The Equipment Manager for the gamepad UI: lists your saved sets in the Character window, equips, saves and binds them.
 ## Author: jccr
-## Version: 0.1.0
+## Version: 1.0.0
 ## SavedVariablesPerCharacter: EquipmentManagerForGamepadDB
 
-# Embedded library (copied unchanged from TotemBarForGamepad)
+# Embedded library (from TotemBarForGamepad; FocusNav and BindPrompt extended here)
 GamepadKit\GamepadKit.lua
 GamepadKit\Glyphs.lua
 GamepadKit\FocusNav.lua

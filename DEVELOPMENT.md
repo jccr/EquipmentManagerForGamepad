@@ -62,9 +62,20 @@ pane at all.
 **On the Equipment Manager tab** (`Docked.lua`). A 0.1 s watcher on our
 own frame reads `PaperDollFrame.EquipmentManagerPane:IsVisible()` and
 `InputUtil.IsGamepadUIEnabled()`, and shows a DIALOG-strata panel over the
-pane, ending 88 above its bottom so Blizzard's New Set button stays
-visible. The footer legend goes under the pane.
-Nothing of Blizzard's is hooked or changed.
+whole pane, Blizzard's New Set button included. Our list ends with its own
+New Set card. A on it, or a mouse click, goes to a secure button that
+clicks Blizzard's New Set, so the game runs it untainted. Blizzard's cursor
+can still rest on the covered button: then the list takes the gamepad, and
+a TOOLTIP-strata patch hides Blizzard's chevron by redrawing what lies
+under it (see the comments in `Docked.lua`). The footer legend takes the
+place of the Character window's own. Nothing of Blizzard's is hooked or
+changed.
+
+**Blizzard's New Set / Edit popup** (`Popup.lua`) has no gamepad support in
+this client. While it's open, our own icon grid covers Blizzard's (its
+icons read through the popup's `GetNumIcons`/`GetIconByIndex`). Y closes
+the popup through a secure click on its Cancel button, then creates or
+edits the set with `C_EquipmentSet`.
 
 It started out drawn over the empty list inside the tab. In game
 (2026-12-05) that panel, in the window's MEDIUM strata, drew nothing but
@@ -81,7 +92,8 @@ So focus is managed explicitly. The panel's `focus` child is the FocusNav
 window, and shown means we hold the D-pad and face buttons. It shows when
 the tab opens (if there are sets). D-pad Left from a set or B hides it, and
 the Show Equipment Manager binding shows it again. LB/RB are never ours. Combat
-releases it. Blizzard's New Set popup hides the panel while it's open.
+releases it, and so does Blizzard's New Set popup while it's open (the
+list stays on screen).
 
 **The lists.** Each has one row per possible set (`MAX_EQUIPMENT_SETS_PER_PLAYER`,
 10), built at load. GamepadKit's `FocusNav` items never change. On each
@@ -101,26 +113,11 @@ can't be started from addon code) returns the gamepad bar slot.
 read back with `GetActionInfo`: anything but "equipmentset" shows the
 game's "couldn't bind" message.
 
-**Still to verify in game** (none of this has been seen yet):
+**Still to verify in game:**
 
-- Panel on the tab: it covers the empty list, New Set shows under it, the
-  legend sits under the window without hiding New Set, the 225-wide cards
-  fit. Up from New Set: `SmartNavigation:GetCurrentButton()` should be
-  `EquipmentManagerPane.NewSet` while Blizzard's cursor is on it; then D-pad Up comes back to
-  the last set. (Down past the last set releases the gamepad, but
-  Blizzard's cursor doesn't land on New Set: seen 2026-12-05.) Earlier (2026-12-05) a MEDIUM panel there drew
-  nothing while ForeverBank's MEDIUM window did; the DIALOG one should. Blizzard's sheet gets the D-pad back after Left or B. Our footer
-  legend says "B Close" where B means "back". Switching tabs with LB/RB while the list has focus.
-- Save: `SaveEquipmentSet` from addon code after marking the set's ignored
-  slots (`GetIgnoredSlots`, `IgnoreSlotForSave`), with the marks put back
-  afterwards. Check that a set ignoring the shirt still ignores it, and
-  that `CONFIRM_SAVE_EQUIPMENT_SET` reads well in the "press again" message.
-- `UseEquipmentSet` from addon code equips without a taint warning.
-- `GetActionInfo` on a bound set returns `"equipmentset"`. If it says
-  otherwise, the bind still works but shows "Couldn't bind it there".
-- The card and tick atlases (`UI-Character-Info-OutfitCard*`,
-  `UI-Character-Info-Icon-Tick`) exist on this client. Plain colors are the
-  fallback.
+- A set that ignores the shirt still ignores it after Y Save.
+- Mouse clicks on our New Set card don't work in combat (the secure button
+  is taken off then); check that it comes back after combat.
 
 ## Testing
 
