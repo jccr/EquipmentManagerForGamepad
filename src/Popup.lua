@@ -8,25 +8,29 @@ local _, ns = ...
 -- expects whoever opens it to call GiveGamepadFocus, which New Set never
 -- does (PaperDollFrame.lua: "FIXME ADD SUPPORT"). So with the gamepad UI on
 -- it can't be finished without a mouse. While it's open, this gives it:
---   - a chevron on the icon under the cursor, moved with the D-pad over the
---     icons on screen (our own drawing; nothing of Blizzard's moves),
---   - A picks that icon, Y creates (or saves) the set, B cancels.
--- A, Y and B go to secure buttons that click Blizzard's own icon, Okay and
--- Cancel buttons, so the game runs Blizzard's code untainted, as for a key
--- bound to them. Addon code calling them would run the popup's close
--- (which hands Blizzard's gamepad cursor back) tainted.
--- Not done: scrolling the icon grid. Its scroll arrows act on mouse down,
--- not on a click, and scrolling it from addon code would taint the buttons
--- the secure clicks then press. The first icons are the gear you're wearing;
--- the mouse wheel still scrolls.
+--   - our own icon grid over Blizzard's: the same icons in the same order
+--     (the gear you're wearing first), with a chevron the D-pad moves, LB/RB
+--     paging, and A picking an icon,
+--   - Y presses Blizzard's own Okay and B its Cancel.
+-- Why our own grid: Blizzard's can't be scrolled from addon code without
+-- tainting its buttons (its scroll arrows act on mouse down, so a secure
+-- click can't press them), and the taint would reach Blizzard's gamepad
+-- bindings when the popup closes. Our grid touches nothing of Blizzard's.
+-- Y and B go to secure buttons that click Blizzard's Okay and Cancel, so the
+-- game runs Blizzard's code untainted, as for a key bound to them; Blizzard
+-- creates (or renames) the set with its own selected icon, and the icon
+-- picked here is then put on the set with C_EquipmentSet.ModifyEquipmentSet,
+-- which changes only the saved set.
 -- The name still needs a keyboard (or an on-screen one).
 local Kit = ns.GamepadKit
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
-local DIRECTIONS = { PADDUP = "up", PADDDOWN = "down", PADDLEFT = "left", PADDRIGHT = "right" }
+-- Blizzard's grid (IconSelectorPopupFrameTemplate: 494x361, 10 across,
+-- SelectorButtonTemplate 36x36 icons).
+local COLUMNS, CELL, ICON_SIZE = 10, 47, 36
+local ROWS = 7
 
 local owner = CreateFrame("Frame", "EquipmentManagerForGamepadPopupNav", UIParent)
 owner:SetFrameStrata("DIALOG")
-local chevron = Kit.CreateChevron(owner)
 local legend = Kit.CreateLegend(owner)
 legend:SetFrameStrata("DIALOG")
 
@@ -34,125 +38,280 @@ local function Popup()
     return rawget(_G, "GearManagerPopupFrame")
 end
 
--- Secure buttons that click a Blizzard button (set as "clickbutton", out of
--- combat). Registered for press and release: the click happens on one of
--- them (ActionButtonUseKeyDown), as for Blizzard's own action buttons.
+-- ---------------------------------------------------------------------------
+-- The icons: read from Blizzard's popup itself (its GetNumIcons and
+-- GetIconByIndex, which only read its icon list), so they're the same icons
+-- in the same order, under the same "All Icons / Spells / Items" filter.
+-- Our own copy of the list came out different (2026-12-06).
+-- ---------------------------------------------------------------------------
+local function Count()
+    local popup = Popup()
+    if not (popup and popup.GetNumIcons and popup.iconDataProvider) then return 0 end
+    local ok, count = pcall(popup.GetNumIcons, popup)
+    return ok and type(count) == "number" and count or 0
+end
+
+local function Icon(index)
+    local popup = Popup()
+    if not (popup and popup.GetIconByIndex and popup.iconDataProvider) or index < 1 or index > Count() then
+        return nil
+    end
+    local ok, texture = pcall(popup.GetIconByIndex, popup, index)
+    return ok and texture or nil
+end
+
+local function Filter()
+    local popup = Popup()
+    return popup and popup.GetIconFilter and popup:GetIconFilter()
+end
+
+-- ---------------------------------------------------------------------------
+-- Our grid, over Blizzard's
+-- ---------------------------------------------------------------------------
+local grid = CreateFrame("Frame", "EquipmentManagerForGamepadIconGrid", owner)
+grid:SetFrameStrata("DIALOG")
+grid:EnableMouse(true)
+grid:Hide()
+local gridBg = grid:CreateTexture(nil, "BACKGROUND")
+gridBg:SetAllPoints()
+gridBg:SetColorTexture(0.04, 0.03, 0.02, 1)
+local chevron = Kit.CreateChevron(grid)
+-- Where in the list the grid starts (a row's first icon), the chevron is,
+-- and the icon picked (nil: Blizzard's own selection stands).
+local top, cursor, picked = 1, 1, nil
+local cells = {}
+
+-- A thin scroll position bar at the right.
+local track = grid:CreateTexture(nil, "ARTWORK")
+track:SetColorTexture(1, 1, 1, 0.08)
+track:SetPoint("TOPRIGHT", -6, -6)
+track:SetPoint("BOTTOMRIGHT", -6, 6)
+track:SetWidth(4)
+local thumb = grid:CreateTexture(nil, "OVERLAY")
+thumb:SetColorTexture(1, 0.82, 0, 0.8)
+thumb:SetWidth(4)
+-- The right stick scrolls; Blizzard's hint for that rides on the thumb, as
+-- on its own scrolling lists (GamepadScrollBarHintTemplate: 32x32, its art
+-- 8 out on every side, centered on the thumb).
+local stickHint = CreateFrame("Frame", nil, grid)
+stickHint:SetSize(32, 32)
+stickHint:SetFrameLevel(grid:GetFrameLevel() + 5)
+stickHint:SetPoint("CENTER", thumb, "CENTER")
+local stickHintArt = stickHint:CreateTexture(nil, "ARTWORK", nil, 1)
+stickHintArt:SetPoint("TOPLEFT", -8, 8)
+stickHintArt:SetPoint("BOTTOMRIGHT", 8, -8)
+if Kit.AtlasExists("gamepad-xbox1-stick-updown-flat-normal") then
+    stickHintArt:SetAtlas("gamepad-xbox1-stick-updown-flat-normal")
+end
+
+-- Our pick, drawn over Blizzard's "Currently Selected" icon.
+local preview = CreateFrame("Frame", nil, owner)
+preview:SetFrameStrata("DIALOG")
+preview:Hide()
+local previewIcon = preview:CreateTexture(nil, "ARTWORK")
+previewIcon:SetAllPoints()
+
+local Draw
+
+local function PickIndex(index)
+    picked = Icon(index)
+    cursor = index
+    if Draw then Draw() end
+end
+
+for i = 1, COLUMNS * ROWS do
+    local cell = CreateFrame("Button", nil, grid)
+    cell:SetSize(ICON_SIZE, ICON_SIZE)
+    local col, row = (i - 1) % COLUMNS, math.floor((i - 1) / COLUMNS)
+    cell:SetPoint("TOPLEFT", grid, "TOPLEFT", 6 + col * CELL, -6 - row * CELL)
+    local slot = cell:CreateTexture(nil, "BACKGROUND")
+    slot:SetTexture("Interface\\Buttons\\UI-EmptySlot-Disabled")
+    slot:SetTexCoord(0.140625, 0.84375, 0.140625, 0.84375)
+    slot:SetSize(45, 45)
+    slot:SetPoint("CENTER", 0, -1)
+    cell.icon = cell:CreateTexture(nil, "ARTWORK")
+    cell.icon:SetAllPoints()
+    cell.selected = cell:CreateTexture(nil, "OVERLAY")
+    cell.selected:SetAllPoints()
+    cell.selected:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+    cell.selected:SetBlendMode("ADD")
+    cell.selected:Hide()
+    local highlight = cell:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints()
+    highlight:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    highlight:SetBlendMode("ADD")
+    cell:SetScript("OnClick", function(self) if self.index then PickIndex(self.index) end end)
+    cells[i] = cell
+end
+
+local function MaxTop()
+    local rows = math.ceil(Count() / COLUMNS)
+    return math.max(1, (rows - ROWS) * COLUMNS + 1)
+end
+
+-- Keeps the chevron's row on screen.
+local function ScrollToCursor()
+    if cursor < top then
+        top = cursor - (cursor - 1) % COLUMNS
+    elseif cursor >= top + COLUMNS * ROWS then
+        top = cursor - (cursor - 1) % COLUMNS - COLUMNS * (ROWS - 1)
+    end
+    top = math.max(1, math.min(top, MaxTop()))
+end
+
+Draw = function()
+    ScrollToCursor()
+    for i, cell in ipairs(cells) do
+        local index = top + i - 1
+        local texture = Icon(index)
+        cell.index = texture and index or nil
+        cell.icon:SetTexture(texture)
+        cell:SetShown(texture ~= nil)
+        cell.selected:SetShown(texture ~= nil and picked ~= nil and texture == picked)
+        if index == cursor then
+            chevron:ClearAllPoints()
+            chevron:SetPoint("RIGHT", cell, "LEFT", 2, 0)
+            chevron:Show()
+        end
+    end
+    local maxTop = MaxTop()
+    local height = track:GetHeight() or 0
+    if height > 0 and maxTop > 1 then
+        local share = math.min(1, ROWS * COLUMNS / math.max(1, Count()))
+        local thumbHeight = math.max(12, height * share)
+        thumb:SetHeight(thumbHeight)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", track, "TOP", 0, -(height - thumbHeight) * ((top - 1) / (maxTop - 1)))
+        thumb:Show()
+        stickHint:Show()
+    else
+        thumb:Hide()
+        stickHint:Hide()
+    end
+    previewIcon:SetTexture(picked)
+    preview:SetShown(picked ~= nil)
+end
+
+local function Move(direction)
+    local count = Count()
+    if direction == "left" then
+        if (cursor - 1) % COLUMNS > 0 then cursor = cursor - 1 end
+    elseif direction == "right" then
+        if (cursor - 1) % COLUMNS < COLUMNS - 1 and cursor < count then cursor = cursor + 1 end
+    elseif direction == "up" then
+        if cursor > COLUMNS then cursor = cursor - COLUMNS end
+    elseif direction == "down" then
+        cursor = math.min(count, cursor + COLUMNS)
+    elseif direction == "pageup" then
+        cursor = math.max(1 + (cursor - 1) % COLUMNS, cursor - COLUMNS * ROWS)
+        top = math.max(1, top - COLUMNS * ROWS)
+    elseif direction == "pagedown" then
+        cursor = math.min(count, cursor + COLUMNS * ROWS)
+        top = math.min(MaxTop(), top + COLUMNS * ROWS)
+    end
+    Draw()
+end
+
+-- Scrolls whole rows; the chevron moves with the icons.
+local function ScrollRows(rows)
+    local newTop = math.max(1, math.min(MaxTop(), top + rows * COLUMNS))
+    local moved = newTop - top
+    if moved == 0 then return end
+    top = newTop
+    cursor = math.max(1, math.min(Count(), cursor + moved))
+    Draw()
+end
+
+-- The right stick ("Camera" in the game's stick names): the grid takes it
+-- while it's up (EnableGamePadStick, as Blizzard's own stick listener does,
+-- InputAxisBinding.lua), so the camera stays still; OnGamePadStick reports
+-- where it is.
+local STICK_DEADZONE, STICK_ROWS_PER_SECOND = 0.25, 14
+local stickY = 0
+grid:SetScript("OnGamePadStick", function(_, stick, _, y)
+    if stick == "Camera" then stickY = type(y) == "number" and not Kit.IsSecret(y) and y or 0 end
+end)
+grid:SetScript("OnShow", function(self)
+    stickY = 0
+    if self.EnableGamePadStick then self:EnableGamePadStick(true) end
+end)
+grid:SetScript("OnHide", function(self)
+    stickY = 0
+    if self.EnableGamePadStick then self:EnableGamePadStick(false) end
+end)
+local function RightStickY() return stickY end
+
+local stickRows = 0
+local function StickScroll(elapsed)
+    local ok, y = pcall(RightStickY)
+    y = ok and y or 0
+    if math.abs(y) < STICK_DEADZONE then
+        stickRows = 0
+        return
+    end
+    -- Stick up scrolls up; faster the further it's pushed.
+    local strength = (math.abs(y) - STICK_DEADZONE) / (1 - STICK_DEADZONE)
+    stickRows = stickRows + strength * STICK_ROWS_PER_SECOND * elapsed
+    local whole = math.floor(stickRows)
+    if whole >= 1 then
+        stickRows = stickRows - whole
+        ScrollRows(y > 0 and -whole or whole)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Input
+-- ---------------------------------------------------------------------------
 local function SecureClicker(name)
     local button = CreateFrame("Button", name, UIParent, "SecureActionButtonTemplate")
     button:RegisterForClicks("AnyDown", "AnyUp")
     button:SetAttribute("type", "click")
     return button
 end
-local pick = SecureClicker("EquipmentManagerForGamepadPopupPick")
 local create = SecureClicker("EquipmentManagerForGamepadPopupCreate")
 local cancel = SecureClicker("EquipmentManagerForGamepadPopupCancel")
 
-local cursor -- the icon button the chevron is on
-local bound = false
-
--- The icon buttons fully on screen, from Blizzard's grid (read only).
-local function VisibleIcons()
-    local popup = Popup()
-    local selector = popup and popup.IconSelector
-    local box = selector and selector.ScrollBox
-    if not (selector and selector.EnumerateButtons and box) then return {} end
-    local top, bottom = box:GetTop(), box:GetBottom()
-    local icons = {}
-    for button in selector:EnumerateButtons() do
-        if button:IsVisible() then
-            local bTop, bBottom = button:GetTop(), button:GetBottom()
-            if not (top and bottom and bTop and bBottom) or (bTop <= top + 1 and bBottom >= bottom - 1) then
-                icons[#icons + 1] = button
-            end
-        end
-    end
-    return icons
-end
-
-local function Contains(icons, button)
-    for _, icon in ipairs(icons) do if icon == button then return true end end
-    return false
-end
-
--- The icon Blizzard has selected, if it's on screen; else the first.
-local function StartIcon(icons)
-    local popup = Popup()
-    local selected = popup and popup.IconSelector and popup.IconSelector.GetSelectedIndex
-        and popup.IconSelector:GetSelectedIndex()
-    for _, icon in ipairs(icons) do
-        if selected and icon.GetSelectionIndex and icon:GetSelectionIndex() == selected then return icon end
-    end
-    return icons[1]
-end
-
--- The nearest icon in a direction: along it first, then across.
-local function Neighbor(from, direction, icons)
-    local fx, fy = from:GetCenter()
-    if not (fx and fy) then return nil end
-    local size = from:GetHeight() or 36
-    local best, bestScore
-    for _, icon in ipairs(icons) do
-        local x, y = icon:GetCenter()
-        if icon ~= from and x and y then
-            local along, across
-            if direction == "right" then along, across = x - fx, math.abs(y - fy)
-            elseif direction == "left" then along, across = fx - x, math.abs(y - fy)
-            elseif direction == "up" then along, across = y - fy, math.abs(x - fx)
-            else along, across = fy - y, math.abs(x - fx) end
-            if along > size / 2 then
-                local score = along + across * 3
-                if not bestScore or score < bestScore then best, bestScore = icon, score end
-            end
-        end
-    end
-    return best
-end
-
-local function PromptText()
-    local popup = Popup()
-    local modes = rawget(_G, "IconSelectorPopupFrameModes")
-    local isNew = not (modes and popup and popup.mode ~= modes.New)
-    local action = isNew and ns.GameString("CREATE", "Create") or ns.GameString("SAVE", "Save")
-    return table.concat({
-        Kit.Prompt("PAD1", "Pick Icon", LEGEND_GLYPH_SIZE, "A"),
-        Kit.Prompt("PAD4", action, LEGEND_GLYPH_SIZE, "Y"),
-        Kit.Prompt("PAD2", ns.GameString("CANCEL", "Cancel"), LEGEND_GLYPH_SIZE, "B"),
-    }, LEGEND_SPACER)
-end
-
--- Places the chevron and points A at the icon under it (out of combat).
-local function Refresh()
-    local icons = VisibleIcons()
-    if not (cursor and Contains(icons, cursor)) then cursor = StartIcon(icons) end
-    if cursor then
-        chevron:ClearAllPoints()
-        chevron:SetPoint("RIGHT", cursor, "LEFT", 2, 0)
-        chevron:Show()
-    else
-        chevron:Hide()
-    end
-    if not InCombatLockdown() then pick:SetAttribute("clickbutton", cursor) end
-    legend.text:SetText(PromptText())
-    legend:SetWidth(math.max(200, (legend.text:GetStringWidth() or 0) + 56))
-end
-
--- D-pad: plain buttons that move the chevron.
-local moves = {}
-for key, direction in pairs(DIRECTIONS) do
-    local button = CreateFrame("Button", "EquipmentManagerForGamepadPopup" .. direction, UIParent)
+-- Plain buttons for the keys that only drive our grid.
+local KEYS = {
+    PADDUP = "up", PADDDOWN = "down", PADDLEFT = "left", PADDRIGHT = "right",
+    PADLSHOULDER = "pageup", PADRSHOULDER = "pagedown", PAD1 = "pick",
+}
+local plain = {}
+for key, action in pairs(KEYS) do
+    local button = CreateFrame("Button", "EquipmentManagerForGamepadPopup" .. action, UIParent)
     button:RegisterForClicks("AnyDown")
     button:SetScript("OnClick", function()
-        local icons = VisibleIcons()
-        if not cursor then cursor = StartIcon(icons) end
-        local nextIcon = cursor and Neighbor(cursor, direction, icons)
-        if nextIcon then cursor = nextIcon end
-        Refresh()
+        if action == "pick" then PickIndex(cursor) else Move(action) end
     end)
-    moves[key] = button:GetName()
+    plain[key] = button:GetName()
 end
--- After a pick, Blizzard's selection changes; redraw once it has.
-pick:SetScript("PostClick", function() C_Timer.After(0, Refresh) end)
 
+-- Y: what Blizzard will save, read before its Okay runs; once the popup has
+-- closed (the set saved), our pick goes on that set.
+local pending
+create:SetScript("PreClick", function()
+    local popup = Popup()
+    local box = popup and popup.BorderBox
+    local edit = box and box.IconSelectorEditBox
+    local name = edit and edit.GetText and edit:GetText()
+    pending = (picked ~= nil and type(name) == "string" and name ~= "") and { name = name, icon = picked } or nil
+end)
+create:SetScript("PostClick", function()
+    local job = pending
+    if not job then return end
+    C_Timer.After(0.2, function()
+        if pending ~= job then return end
+        pending = nil
+        local popup = Popup()
+        if popup and popup:IsShown() then return end -- not saved (a message says why)
+        local id = C_EquipmentSet.GetEquipmentSetID and C_EquipmentSet.GetEquipmentSetID(job.name)
+        if id and C_EquipmentSet.ModifyEquipmentSet and not InCombatLockdown() then
+            pcall(C_EquipmentSet.ModifyEquipmentSet, id, job.name, job.icon)
+        end
+    end)
+end)
+
+local bound = false
 local function Bind(on)
     if on == bound or InCombatLockdown() then return end
     bound = on
@@ -162,10 +321,56 @@ local function Bind(on)
     local box = popup and popup.BorderBox
     create:SetAttribute("clickbutton", box and box.OkayButton)
     cancel:SetAttribute("clickbutton", box and box.CancelButton)
-    for key, name in pairs(moves) do SetOverrideBindingClick(owner, true, key, name, "LeftButton") end
-    SetOverrideBindingClick(owner, true, "PAD1", pick:GetName(), "LeftButton")
+    for key, name in pairs(plain) do SetOverrideBindingClick(owner, true, key, name, "LeftButton") end
     SetOverrideBindingClick(owner, true, "PAD4", create:GetName(), "LeftButton")
     SetOverrideBindingClick(owner, true, "PAD2", cancel:GetName(), "LeftButton")
+end
+
+local function PromptText()
+    local popup = Popup()
+    local modes = rawget(_G, "IconSelectorPopupFrameModes")
+    local isNew = not (modes and popup and popup.mode ~= modes.New)
+    local action = isNew and ns.GameString("CREATE", "Create") or ns.GameString("SAVE", "Save")
+    return table.concat({
+        Kit.Glyph("PADLSHOULDER", LEGEND_GLYPH_SIZE, "LB") .. Kit.Glyph("PADRSHOULDER", LEGEND_GLYPH_SIZE, "RB") .. " Page",
+        Kit.Prompt("PAD1", "Pick Icon", LEGEND_GLYPH_SIZE, "A"),
+        Kit.Prompt("PAD4", action, LEGEND_GLYPH_SIZE, "Y"),
+        Kit.Prompt("PAD2", ns.GameString("CANCEL", "Cancel"), LEGEND_GLYPH_SIZE, "B"),
+    }, LEGEND_SPACER)
+end
+
+local shownFilter
+
+local function Open(popup)
+    picked = nil
+    shownFilter = Filter()
+    local selected = popup.GetSelectedIndex and popup:GetSelectedIndex()
+    cursor = type(selected) == "number" and selected or 1
+    top = 1
+    grid:ClearAllPoints()
+    grid:SetAllPoints(popup.IconSelector or popup)
+    local area = popup.BorderBox and popup.BorderBox.SelectedIconArea
+    if area and area.SelectedIconButton then
+        preview:ClearAllPoints()
+        preview:SetAllPoints(area.SelectedIconButton)
+    end
+    legend:ClearAllPoints()
+    legend:SetPoint("TOPLEFT", popup, "BOTTOMLEFT", 0, -4)
+    legend.text:SetText(PromptText())
+    legend:SetWidth(math.max(200, (legend.text:GetStringWidth() or 0) + 56))
+    grid:Show()
+    legend:Show()
+    Draw()
+    -- The bar's height is known once the grid has been laid out.
+    C_Timer.After(0, function() if grid:IsShown() then Draw() end end)
+end
+
+local function Close()
+    Bind(false)
+    grid:Hide()
+    preview:Hide()
+    legend:Hide()
+    picked = nil
 end
 
 -- Blizzard's own test for the gamepad UI.
@@ -185,23 +390,22 @@ end
 
 local sinceCheck = 0
 owner:SetScript("OnUpdate", function(_, elapsed)
+    if grid:IsShown() then StickScroll(elapsed) end
     sinceCheck = sinceCheck + elapsed
     if sinceCheck < 0.1 then return end
     sinceCheck = 0
     local ok, want = pcall(Wanted)
     want = ok and want
-    if want then
-        local popup = Popup()
-        legend:ClearAllPoints()
-        legend:SetPoint("TOPLEFT", popup, "BOTTOMLEFT", 0, -4)
-        Bind(true)
-        pcall(Refresh)
-        legend:Show()
-    elseif bound or legend:IsShown() then
-        Bind(false)
-        cursor = nil
-        chevron:Hide()
-        legend:Hide()
+    if want and not grid:IsShown() then
+        local opened = pcall(Open, Popup())
+        if opened then Bind(true) else Close() end
+    elseif not want and grid:IsShown() then
+        Close()
+    elseif want and Filter() ~= shownFilter then
+        -- Blizzard's filter dropdown changed the list: start over at the top.
+        shownFilter = Filter()
+        top, cursor = 1, 1
+        Draw()
     end
 end)
 -- Override bindings can't change in combat; entering combat drops them.
@@ -209,7 +413,11 @@ owner:RegisterEvent("PLAYER_REGEN_DISABLED")
 owner:SetScript("OnEvent", function()
     bound = false
     ClearOverrideBindings(owner)
-    chevron:Hide()
+    grid:Hide()
+    preview:Hide()
     legend:Hide()
 end)
-ns.popupNav = { legend = legend, chevron = chevron, Refresh = Refresh }
+ns.popupNav = {
+    legend = legend, chevron = chevron, grid = grid,
+    State = function() return top, cursor, picked, Count() end,
+}

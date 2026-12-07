@@ -443,6 +443,13 @@ for i = 1, 8 do
 end
 function GearManagerPopupFrame.IconSelector:EnumerateButtons() local i = 0 return function() i = i + 1 return popupIcons[i] end end
 function GearManagerPopupFrame.IconSelector:GetSelectedIndex() return 2 end
+-- Blizzard's popup serves its icon list (153 icons; "spell_N" names), under its filter.
+GearManagerPopupFrame.iconDataProvider = {}
+POPUP_FILTER = 1
+function GearManagerPopupFrame:GetNumIcons() return POPUP_FILTER == 1 and 153 or 40 end
+function GearManagerPopupFrame:GetIconByIndex(i) return (POPUP_FILTER == 1 and "spell_" or "item_") .. i end
+function GearManagerPopupFrame:GetSelectedIndex() return 1 end
+function GearManagerPopupFrame:GetIconFilter() return POPUP_FILTER end
 GearManagerPopupFrame.BorderBox = { OkayButton = CreateFrame("Button"), CancelButton = CreateFrame("Button") }
 GearManagerPopupFrame.BorderBox.OkayButton:SetScript("OnClick", function() POPUP_OKAY = true GearManagerPopupFrame:Hide() end)
 GearManagerPopupFrame.BorderBox.CancelButton:SetScript("OnClick", function() POPUP_CANCEL = true end)
@@ -458,27 +465,73 @@ expect("popup: the list lets go of the gamepad", DF:IsShown() or (OVERRIDES.PAD1
 EquipmentManagerForGamepadToggle:Click()
 expect("popup: the key can't take it back while it's open", DF:IsShown(), false)
 
--- Its gamepad controls: the chevron on the icons on screen, A picks, Y creates, B cancels.
-expect("popup: our footer under it", ns_popupLegendShown(), true)
-expect("popup: A, Y and B go to the secure clickers", OVERRIDES.PAD1.button .. "," .. OVERRIDES.PAD4.button .. "," .. OVERRIDES.PAD2.button,
-  "EquipmentManagerForGamepadPopupPick,EquipmentManagerForGamepadPopupCreate,EquipmentManagerForGamepadPopupCancel")
-expect("popup: footer says Pick Icon, Create, Cancel", NS.popupNav.legend.text:GetText(), "A Pick Icon      Y Create      B Cancel")
-expect("popup: the chevron starts on Blizzard's selected icon", POPUP_CURSOR(), 2)
-Press("PADDRIGHT")
-expect("popup: Right moves to the next icon", POPUP_CURSOR(), 3)
-Press("PADDDOWN")
-expect("popup: Down moves a row down", POPUP_CURSOR(), 7)
-Press("PADDDOWN")
-expect("popup: Down from the last row on screen stays", POPUP_CURSOR(), 7)
+-- Its gamepad controls: our own icon grid over Blizzard's (all icons,
+-- scrolling), A picks, Y presses Blizzard's Okay, B its Cancel.
+local P = NS.popupNav
+local function State() local top, cursor, picked, count = P.State() return top, cursor, picked, count end
+expect("popup: our footer under it", P.legend:IsShown(), true)
+expect("popup: footer", P.legend.text:GetText(), "LBRB Page      A Pick Icon      Y Create      B Cancel")
+expect("popup: our grid over Blizzard's", P.grid:IsShown(), true)
+local _, cursor0, picked0, count0 = State()
+expect("popup: Blizzard's own icons", count0, 153)
+expect("popup: starts on Blizzard's selected icon", cursor0, 1)
+expect("popup: nothing picked yet", picked0, nil)
+-- Blizzard's filter dropdown: our grid follows it.
+POPUP_FILTER = 3
+Frame()
+expect("popup: the filter changes our list too", select(4, State()) == 40 and select(2, State()) == 1, true)
+POPUP_FILTER = 1
+Frame()
+expect("popup: Y and B go to the secure clickers", OVERRIDES.PAD4.button .. "," .. OVERRIDES.PAD2.button,
+  "EquipmentManagerForGamepadPopupCreate,EquipmentManagerForGamepadPopupCancel")
+Press("PADDRIGHT"); Press("PADDDOWN")
+expect("popup: Right then Down", select(2, State()), 12)
+for _ = 1, 8 do Press("PADDDOWN") end
+local topNow, cursorNow = State()
+expect("popup: Down past the screen scrolls", cursorNow == 92 and topNow > 1, true)
+Press("PADRSHOULDER")
+expect("popup: RB pages down", select(2, State()), 153)
+Press("PADLSHOULDER")
+expect("popup: LB pages up", select(2, State()), 83)
+-- The right stick scrolls: down by rows, faster when pushed further.
+local topBefore = State()
+local function Stick(y) P.grid.scripts.OnGamePadStick(P.grid, "Camera", 0, y) end
+expect("popup: the grid takes the right stick", P.grid.scripts.OnShow ~= nil and P.grid.scripts.OnGamePadStick ~= nil, true)
+Stick(-1)
+Frame(0.5)
+local topAfter, cursorAfter = State()
+expect("popup: right stick down scrolls down", topAfter > topBefore and cursorAfter > 83, true)
+Stick(1)
+Frame(0.5)
+expect("popup: right stick up scrolls back up", State() < topAfter, true)
+Stick(0.1)
+local topStill = State()
+Frame(0.5)
+expect("popup: a light touch does nothing", State(), topStill)
+Stick(0)
+for _ = 1, 20 do Press("PADLSHOULDER") end
+for _ = 1, 8 do Press("PADDDOWN") end
 Press("PAD1")
-expect("popup: A clicks Blizzard's icon", PICKED, 7)
+expect("popup: A picks the icon under the chevron", select(3, State()), "spell_83")
+-- Y: Blizzard's Okay creates the set (with its own icon); ours goes on after.
+GearManagerPopupFrame.BorderBox.IconSelectorEditBox = { GetText = function() return "Tank" end }
+GearManagerPopupFrame.BorderBox.OkayButton:SetScript("OnClick", function()
+  POPUP_OKAY = true
+  SETS[#SETS + 1] = { id = 77, name = "Tank", icon = 134400 }
+  GearManagerPopupFrame:Hide()
+end)
 Press("PAD4")
 expect("popup: Y clicks Blizzard's Okay", POPUP_OKAY, true)
-expect("popup: and it closes", GearManagerPopupFrame:IsShown(), false)
+NOW = NOW + 1; NextFrame()
+expect("popup: our pick goes on the new set", SETS[#SETS].icon, "spell_83")
 Frame()
-expect("popup closed: our footer and bindings go", ns_popupLegendShown() or OVERRIDES.PAD4 ~= nil and OVERRIDES.PAD4.button == "EquipmentManagerForGamepadPopupCreate", false)
+expect("popup closed: our grid, footer and bindings go", P.grid:IsShown() or P.legend:IsShown()
+  or (OVERRIDES.PAD4 ~= nil and OVERRIDES.PAD4.button == "EquipmentManagerForGamepadPopupCreate"), false)
+POPUP_FILTER = 1
+table.remove(SETS)
 GearManagerPopupFrame:Show()
 Frame()
+expect("popup again: nothing picked", select(3, State()), nil)
 Press("PAD2")
 expect("popup: B clicks Blizzard's Cancel", POPUP_CANCEL, true)
 GearManagerPopupFrame:Hide()

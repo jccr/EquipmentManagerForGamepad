@@ -187,6 +187,8 @@ C_EquipmentSet = {
     UseEquipmentSet = function(id) EQUIPPED = id return true end,
     PickupEquipmentSet = function(id) local s = FindSet(id) CURSOR = s and { "equipmentset", s.name } end,
     CanUseEquipmentSets = function() return true end,
+    GetEquipmentSetID = function(name) for _, s in ipairs(SETS) do if s.name == name then return s.id end end end,
+    ModifyEquipmentSet = function(id, name, icon) local s = FindSet(id) if s then s.name, s.icon = name, icon end end,
     DeleteEquipmentSet = function(id)
         for i, s in ipairs(SETS) do if s.id == id then table.remove(SETS, i) DELETED = id return end end
     end,
@@ -207,7 +209,12 @@ C_GamePad = {
     IsEnabled = function() return PAD_ACTIVE end,
     GetActiveDeviceID = function() return PAD_ACTIVE and 1 or -1 end,
     GetAllDeviceIDs = function() return PAD_ACTIVE and { 1 } or {} end,
-    GetDeviceMappedState = function() return { buttons = {}, axes = {} } end,
+    -- RIGHT_STICK_Y: the right stick ("Camera"), -1 (down) to 1 (up).
+    GetDeviceMappedState = function()
+        return { buttons = {}, axes = {}, stickCount = 2,
+            sticks = { { x = 0, y = 0, len = 0 }, { x = 0, y = RIGHT_STICK_Y or 0, len = math.abs(RIGHT_STICK_Y or 0) } } }
+    end,
+    StickIndexToConfigName = function(i) return i == 0 and "Movement" or "Camera" end,
     ButtonIndexToBinding = function() return "" end,
     AxisIndexToConfigName = function() return "" end,
 }
@@ -361,3 +368,11 @@ function Widget:CreateTexture()
     return t
 end
 function Widget:SetAtlas(atlas) self.atlas = atlas return true end
+
+-- Icons: the gear worn, and the game's macro icon lists (names or file IDs).
+GEAR_ICONS = { [1] = 1001, [5] = 1005 }
+function GetInventoryItemTexture(_, slot) return GEAR_ICONS[slot] end
+function GetLooseMacroIcons(t) for i = 1, 100 do t[#t + 1] = "spell_" .. i end end
+function GetLooseMacroItemIcons(t) for i = 1, 50 do t[#t + 1] = 2000 + i end end
+function GetMacroIcons() end
+function GetMacroItemIcons() end
