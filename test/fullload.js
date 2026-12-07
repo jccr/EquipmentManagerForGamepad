@@ -572,9 +572,15 @@ Frame()
 expect("popup again: nothing picked", select(3, State()), nil)
 Press("PAD2")
 expect("popup: B clicks Blizzard's Cancel", POPUP_CANCEL, true)
+-- Blizzard's cursor sits on its covered New Set while the popup is open;
+-- when it closes, our list takes the gamepad on our New Set card.
+SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
+Frame()
 GearManagerPopupFrame:Hide()
 Frame()
 expect("popup closed: panel still there", D:IsShown(), true)
+expect("popup closed, cursor on the covered New Set: ours takes over", DF:IsShown() and DL.nav.index == DL.newItem, true)
+SMARTNAV_BUTTON = nil
 
 -- Switching tabs or closing the Character window hides it.
 EquipmentManagerForGamepadToggle:Click()

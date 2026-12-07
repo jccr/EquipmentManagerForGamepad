@@ -179,12 +179,12 @@ list = ns.CreateSetList({
     width = LIST_WIDTH,
     -- B hands the gamepad back to the Character window.
     backLabel = ns.GameString("BACK", "Back"),
-    onClose = function() Release() end,
-    onLeft = function() Release() end,
+    onClose = function() Release(true) end,
+    onLeft = function() Release(true) end,
     -- Left, Up from the first set and Down from the last hand the gamepad
     -- back (see Release). Right stays on the set.
-    onDownFromLast = function() Release() end,
-    onUpFromFirst = function() Release() end,
+    onDownFromLast = function() Release(true) end,
+    onUpFromFirst = function() Release(true) end,
     -- Clicking a set gives the list the gamepad, on that set.
     onRowClick = function(index) Focus(index) end,
     newSetButton = newSet:GetName(),
@@ -263,7 +263,16 @@ end
 -- can't go to New Set itself: pressing it from addon code would open
 -- Blizzard's popup tainted, and its gamepad layer with it. Moving Blizzard's
 -- cursor (SmartNavigation:SelectButton) from addon code would taint it too.
-Release = function()
+-- byYou: you left the list (B, Left, Down past the end, the key), rather
+-- than the popup or an empty list taking it. If Blizzard's cursor is then on
+-- its covered New Set button, the list leaves it there (see the watcher).
+local leftOnNewSet = false
+local NewSetHasCursor
+Release = function(byYou)
+    if byYou and focus:IsShown() then
+        local read, on = pcall(NewSetHasCursor)
+        leftOnNewSet = read and on or false
+    end
     focus:Hide()
     UpdateHint()
 end
@@ -304,7 +313,7 @@ end
 local backIn = CreateFrame("Button", "EquipmentManagerForGamepadDockedBackIn", panel)
 backIn:SetScript("OnClick", function() Focus(list.count) end)
 
-local function NewSetHasCursor()
+NewSetHasCursor = function()
     local nav, pane = rawget(_G, "SmartNavigation"), Pane()
     if not (nav and nav.GetCurrentButton and pane and pane.NewSet) then return false end
     local ok, button = pcall(nav.GetCurrentButton, nav)
@@ -488,7 +497,6 @@ local function Undock()
     ns.HideTooltip()
 end
 
-local cursorOnNewSet = false
 local watcher = CreateFrame("Frame")
 local sinceCheck = 0
 watcher:SetScript("OnUpdate", function(_, elapsed)
@@ -507,16 +515,16 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
         Undock()
     end
     if PopupOpen() and focus:IsShown() then Release() end
-    -- Blizzard's cursor arriving on its (covered) New Set button: the list
-    -- takes the gamepad on our New Set card instead. Only on arrival: when
-    -- the list hands the gamepad back with the cursor still there, Up (armed
-    -- below) is the way back in, so it doesn't bounce straight back.
+    -- Blizzard's cursor on its (covered) New Set button, where you can't see
+    -- it (after the popup closes, say): the list takes the gamepad on our New
+    -- Set card instead. Not when you've just left the list with the cursor
+    -- there: then Up (armed below) is the way back in, until the cursor
+    -- moves off.
     local read, onNewSet = pcall(NewSetHasCursor)
     onNewSet = read and onNewSet or false
-    local arrived = onNewSet and not cursorOnNewSet
-    cursorOnNewSet = onNewSet
+    if not onNewSet then leftOnNewSet = false end
     if panel:IsShown() and not focus:IsShown() and list:HasItems() and not PopupOpen() then
-        if arrived and list.newItem and Focus(list.newItem) then
+        if onNewSet and not leftOnNewSet and list.newItem and Focus(list.newItem) then
             ArmUp(false)
         else
             ArmUp(onNewSet)
@@ -535,7 +543,7 @@ end)
 -- Returns false when the list isn't docked (the binding opens the window).
 function ns.DockedToggle()
     if not panel:IsShown() then return false end
-    if focus:IsShown() then Release() else Focus() end
+    if focus:IsShown() then Release(true) else Focus() end
     return true
 end
 
