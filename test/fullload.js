@@ -337,13 +337,25 @@ Frame()
 expect("side panel: Blizzard's cursor onto its covered New Set: ours takes over", DF:IsShown() and DL.nav.index == DL.newItem, true)
 local patch = NS.dockedChevronPatch
 D.scripts.OnUpdate(D, 0.016)
-expect("side panel: a patch over Blizzard's chevron", patch ~= nil and patch:IsShown(), true)
-expect("side panel: patch covers it (and its bob)", patch.point[4] == 125 and patch.point[5] == 200, true)
+expect("side panel: a patch over Blizzard's chevron", patch ~= nil and patch:IsShown() or NS.lastError, true)
+-- A card's icon under it: redrawn in the patch (a copy, same art).
+local icon = DL.rows[1].icon
+icon.rect = { left = 110, right = 140, top = 225, bottom = 205 }
+icon.texture = 4242
+D.scripts.OnUpdate(D, 0.016)
+local copied
+for _, child in ipairs(patch.children or {}) do
+  for _, r in ipairs(child.regions or {}) do if r.texture == 4242 and r.shown then copied = true end end
+end
+expect("side panel: a card's icon under the patch is redrawn in it", copied, true)
+icon.rect = nil
+expect("side panel: patch covers it (and its bob), on whole pixels", patch.point[4] >= 125 and patch.point[4] < 126
+  and patch.point[5] <= 200 and patch.point[5] > 199 and math.abs(patch.point[4] / (768 / 1080) % 1) < 1e-6, true)
 expect("side panel: our chevron above the patch", DL.nav.chevron:GetFrameLevel() > patch:GetFrameLevel(), true)
 -- Kept inside the panel's background (not over its edge and glow).
 NS.dockedBackground.rect = { left = 110, right = 300, top = 600, bottom = 100 }
 D.scripts.OnUpdate(D, 0.016)
-expect("side panel: patch stops at the background's edge", patch.point[4] == 125 and patch:IsShown(), true)
+expect("side panel: patch stops at the background's edge", patch.point[4] >= 125 and patch.point[4] < 126 and patch:IsShown(), true)
 NS.dockedBackground.rect = nil
 SMARTNAV_BUTTON = nil
 D.scripts.OnUpdate(D, 0.016)

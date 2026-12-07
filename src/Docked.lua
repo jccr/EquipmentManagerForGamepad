@@ -367,6 +367,89 @@ for sublevel, blend in ipairs({ "BLEND", "ADD", "ADD" }) do
     glowCopyTextures[sublevel] = texture
 end
 
+-- Each copy draws the way its original does: the same pixel snapping (the
+-- copy's border line came out fainter than the original's: seen in game,
+-- 2026-12-07; a 1-pixel line drawn between pixels spreads over two).
+local function MatchSnapping(copy, original)
+    if original.IsSnappingToPixelGrid and copy.SetSnapToPixelGrid then
+        copy:SetSnapToPixelGrid(original:IsSnappingToPixelGrid())
+    end
+    if original.GetTexelSnappingBias and copy.SetTexelSnappingBias then
+        copy:SetTexelSnappingBias(original:GetTexelSnappingBias())
+    end
+end
+MatchSnapping(patchFillTexture, solid)
+MatchSnapping(patchBackground, background)
+for i, texture in ipairs(glowCopyTextures) do MatchSnapping(texture, glowTextures[i]) end
+
+-- Our cards under the patch: copies of their textures (a set's icon and its
+-- frame, the New Set card's plus), cut to the patch and to the list's
+-- scrolling area (the patch hid the left of a set's icon: seen in game,
+-- 2026-12-07). Text and the card art start right of the chevron's reach.
+local patchList = CreateFrame("Frame", nil, chevronPatch)
+patchList:SetClipsChildren(true)
+local cardCopies = {}
+
+-- UIParent coordinates of a region, or nil.
+local function UIRect(region)
+    local left, right, top, bottom = region:GetLeft(), region:GetRight(), region:GetTop(), region:GetBottom()
+    if not (left and right and top and bottom) then return nil end
+    local toUI = region:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return left * toUI, right * toUI, top * toUI, bottom * toUI
+end
+
+local function CopyTexture(copy, original)
+    local atlas = original.GetAtlas and original:GetAtlas()
+    if atlas then
+        copy:SetAtlas(atlas)
+    else
+        copy:SetTexture(original:GetTexture())
+        copy:SetTexCoord(original:GetTexCoord())
+    end
+    copy:SetVertexColor(original:GetVertexColor())
+    copy:SetAlpha(original:GetAlpha())
+    copy:SetBlendMode(original:GetBlendMode())
+    copy:SetDrawLayer(original:GetDrawLayer())
+    copy:ClearAllPoints()
+    copy:SetAllPoints(original)
+    MatchSnapping(copy, original)
+    copy:Show()
+end
+
+-- Copies the shown textures of our cards that reach into the patch's rect.
+local function CopyCards(left, right, top, bottom)
+    patchList:ClearAllPoints()
+    patchList:SetAllPoints(list.scroll)
+    local used = 0
+    local cards = {}
+    for _, row in ipairs(list.rows) do if row:IsVisible() then cards[#cards + 1] = row end end
+    if list.newRow and list.newRow:IsVisible() then cards[#cards + 1] = list.newRow end
+    for _, card in ipairs(cards) do
+        for _, region in ipairs({ card:GetRegions() }) do
+            if region:IsObjectType("Texture") and region:IsVisible() then
+                local l, r, t, b = UIRect(region)
+                if l and l < right and r > left and b < top and t > bottom then
+                    used = used + 1
+                    local copy = cardCopies[used]
+                    if not copy then
+                        copy = patchList:CreateTexture()
+                        cardCopies[used] = copy
+                    end
+                    CopyTexture(copy, region)
+                end
+            end
+        end
+    end
+    for i = used + 1, #cardCopies do cardCopies[i]:Hide() end
+end
+
+-- One physical screen pixel, in UIParent units.
+local function PixelSize()
+    local _, height = GetPhysicalScreenSize()
+    if not height or height <= 0 then return nil end
+    return 768 / height / UIParent:GetEffectiveScale()
+end
+
 -- The copy shows as the glow does, in its color.
 local function SyncGlowCopy()
     glowCopy:SetShown(glow:IsShown())
@@ -406,6 +489,13 @@ local function UpdateChevronPatch()
         left, right = math.max(left, eLeft * toUI), math.min(right, eRight * toUI)
         top, bottom = math.min(top, eTop * toUI), math.max(bottom, eBottom * toUI)
     end
+    -- Its edges on whole screen pixels, so it cuts between pixels, never
+    -- through one.
+    local pixel = PixelSize()
+    if pixel then
+        left, right = math.floor(left / pixel) * pixel, math.ceil(right / pixel) * pixel
+        bottom, top = math.floor(bottom / pixel) * pixel, math.ceil(top / pixel) * pixel
+    end
     if right <= left or top <= bottom then
         chevronPatch:Hide()
         return
@@ -418,13 +508,19 @@ local function UpdateChevronPatch()
     chevronPatch:SetFrameLevel(base)
     patchFill:SetFrameLevel(base + 1)
     glowCopy:SetFrameLevel(base + 2)
+    patchList:SetFrameLevel(base + 3)
     SyncGlowCopy()
+    CopyCards(left, right, top, bottom)
     local ours = list.nav.chevron
-    if ours and ours:GetFrameLevel() <= base + 2 then ours:SetFrameLevel(base + 4) end
+    if ours and ours:GetFrameLevel() <= base + 3 then ours:SetFrameLevel(base + 5) end
     chevronPatch:Show()
 end
 panel:SetScript("OnUpdate", function()
-    if not pcall(UpdateChevronPatch) then chevronPatch:Hide() end
+    local ok, err = pcall(UpdateChevronPatch)
+    if not ok then
+        ns.lastError = tostring(err)
+        chevronPatch:Hide()
+    end
 end)
 panel:HookScript("OnHide", function() chevronPatch:Hide() end)
 ns.dockedChevronPatch = chevronPatch

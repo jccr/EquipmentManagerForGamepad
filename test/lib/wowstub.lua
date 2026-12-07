@@ -398,3 +398,12 @@ function GetMacroItemIcons() end
 function UnitSex() return 2 end
 function Widget:SetHitRectInsets(l, r, t, b) self.hitInsets = { l, r, t, b } end
 function Widget:GetEffectiveScale() return 1 end
+function GetPhysicalScreenSize() return 1920, 1080 end
+function Widget:GetRegions() return table.unpack(self.regions or {}) end
+function Widget:IsObjectType(t) return self.kind == t end
+function Widget:GetAtlas() return self.atlas end
+function Widget:GetTexture() return self.texture end
+function Widget:GetTexCoord() return 0, 0, 0, 1, 1, 0, 1, 1 end
+function Widget:GetVertexColor() return 1, 1, 1, 1 end
+function Widget:GetBlendMode() return "BLEND" end
+function Widget:GetDrawLayer() return "ARTWORK", 0 end
