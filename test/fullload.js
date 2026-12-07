@@ -313,7 +313,18 @@ Press("PADDDOWN")
 expect("side panel: down to Farm", Focus(DL), "Farm")
 expect("side panel: B says Back", Legend(DL):find("Back", 1, true) ~= nil, true)
 Press("PADDDOWN")
-expect("side panel: Down past the last set hands the gamepad back (to New Set)", DF:IsShown() == false and OVERRIDES.PADDDOWN == nil, true)
+expect("side panel: Down past the last set: our New Set card", DL.nav.index == DL.newItem and DL.newRow:IsShown(), true)
+expect("side panel: its footer", Legend(DL), "A New Set      B Back")
+expect("side panel: A on it goes to the secure New Set button", OVERRIDES.PAD1.button, "EquipmentManagerForGamepadNewSet")
+local newSetClicked
+PaperDollFrame.EquipmentManagerPane.NewSet:SetScript("OnClick", function() newSetClicked = true end)
+Press("PAD1")
+expect("side panel: which clicks Blizzard's New Set", newSetClicked, true)
+Press("PADDUP")
+expect("side panel: Up from New Set goes to the last set", Focus(DL), "Farm")
+Press("PADDDOWN")
+Press("PADDDOWN")
+expect("side panel: Down past New Set hands the gamepad back", DF:IsShown() == false and OVERRIDES.PADDDOWN == nil, true)
 Frame()
 expect("side panel: Up isn't ours while Blizzard's cursor is elsewhere", OVERRIDES.PADDUP, nil)
 SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
@@ -626,13 +637,13 @@ SETS = {}
 Frame()
 expect("no sets: shown", D:IsShown(), true)
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
-expect("no sets: gamepad back to the sheet", DF:IsShown(), false)
+expect("no sets: the list keeps the gamepad, on New Set", DF:IsShown() and DL.nav.index == DL.newItem, true)
 expect("no sets: empty text", DL.empty:IsShown(), true)
 CHARACTER_TAB_OPEN = false
 Frame()
 CHARACTER_TAB_OPEN = true
 Frame()
-expect("no sets: doesn't take the gamepad on open", DF:IsShown(), false)
+expect("no sets: takes the gamepad on open, on New Set", DF:IsShown() and DL.nav.index == DL.newItem, true)
 CHARACTER_TAB_OPEN = false
 Frame()
 SETS = { { id = 21, name = "PvP" } }

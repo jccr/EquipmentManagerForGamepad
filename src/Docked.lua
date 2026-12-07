@@ -123,7 +123,7 @@ local upArmed = false
 -- Under the list while it doesn't have the gamepad: how to get back in.
 local function UpdateHint()
     local popup = rawget(_G, "GearManagerPopupFrame")
-    if not panel:IsShown() or focus:IsShown() or not Kit.IsGamepadActive() or (list and list.count == 0)
+    if not panel:IsShown() or focus:IsShown() or not Kit.IsGamepadActive() or (list and not list:HasItems())
         or (popup and popup:IsShown()) then
         hint:Hide()
         return
@@ -162,6 +162,14 @@ local function CloseButton()
     return frame and frame:IsShown() and rawget(_G, "CharacterFrameCloseButton") or nil
 end
 
+-- The "+ New Set" card: A goes to this secure button, which clicks
+-- Blizzard's own New Set button (PaperDollEquipmentManagerPaneNewSet_OnClick
+-- opens the popup and ignores shirt and tabard), run by the game untainted.
+-- Blizzard's sits at the bottom of the pane, a long way from the sets.
+local newSet = CreateFrame("Button", "EquipmentManagerForGamepadNewSet", UIParent, "SecureActionButtonTemplate")
+newSet:RegisterForClicks("AnyDown")
+newSet:SetAttribute("type", "click")
+
 list = ns.CreateSetList({
     parent = panel,
     navWindow = focus,
@@ -177,6 +185,7 @@ list = ns.CreateSetList({
     onUpFromFirst = function() Release() end,
     -- Clicking a set gives the list the gamepad, on that set.
     onRowClick = function(index) Focus(index) end,
+    newSetButton = newSet:GetName(),
     -- X: close the Character window, then bind (see closeAndBind).
     keyTargets = function()
         if not (list and list.canBind and CloseButton()) then return nil end
@@ -233,7 +242,7 @@ end
 
 -- Gives the list the gamepad (out of combat, with sets to choose from).
 Focus = function(startItem)
-    if InCombatLockdown() or not panel:IsShown() or not Kit.IsGamepadActive() or list.count == 0
+    if InCombatLockdown() or not panel:IsShown() or not Kit.IsGamepadActive() or not list:HasItems()
         or PopupOpen() then
         return false
     end
@@ -264,6 +273,13 @@ local function Pane()
     local paperDoll = rawget(_G, "PaperDollFrame")
     return paperDoll and paperDoll.EquipmentManagerPane
 end
+
+-- Blizzard's New Set button, set (out of combat) before each press.
+newSet:SetScript("PreClick", function(self)
+    if InCombatLockdown() then return end
+    local pane = Pane()
+    self:SetAttribute("clickbutton", pane and pane.NewSet or nil)
+end)
 
 -- Blizzard's own test for the gamepad UI, else a connected gamepad.
 local function GamepadUIOn()
@@ -391,7 +407,7 @@ local function WantedShortcut()
     local popup = rawget(_G, "GearManagerPopupFrame")
     if popup and popup:IsShown() then return nil end
     if panel:IsShown() then
-        return list.count > 0 and "focus" or nil
+        return list:HasItems() and "focus" or nil
     end
     local pane, tab = Pane(), rawget(_G, EQUIPMENT_TAB)
     if pane and pane:IsVisible() then return nil end
@@ -488,7 +504,7 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
         Undock()
     end
     if PopupOpen() and focus:IsShown() then Release() end
-    if panel:IsShown() and not focus:IsShown() and list.count > 0 and not PopupOpen() then
+    if panel:IsShown() and not focus:IsShown() and list:HasItems() and not PopupOpen() then
         local read, onNewSet = pcall(NewSetHasCursor)
         ArmUp(read and onNewSet)
     else
@@ -513,7 +529,7 @@ function ns.RefreshDocked()
     if not panel:IsShown() then return end
     list:Refresh()
     Layout()
-    if list.count == 0 and focus:IsShown() then Release() end
+    if not list:HasItems() and focus:IsShown() then Release() end
     UpdateHint()
 end
 
