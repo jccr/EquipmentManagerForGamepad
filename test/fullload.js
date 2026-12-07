@@ -100,7 +100,7 @@ PAD_ACTIVE = true
 Toggle()
 expect("opens", W:IsShown(), true)
 expect("cards in Blizzard's order, worn ticked and selected", Rows(), "Healing*>,Tank,Fishing")
-expect("worn set: no Equip, Save still offered; no Bind without the gamepad bar", Legend(), "Y Save      B Close")
+expect("worn set: no Equip, Save still offered; no Bind without the gamepad bar", Legend(), "Y Save      View Hold to Delete      B Close")
 expect("focus starts on the worn set", Focus(), "Healing")
 expect("navigation holds the D-pad", OVERRIDES.PADDDOWN ~= nil and OVERRIDES.PAD1 ~= nil, true)
 
@@ -110,12 +110,12 @@ expect("down: next card", Focus(), "Tank")
 expect("moving selects", Rows(), "Healing*,Tank>,Fishing")
 Press("PADDRIGHT")
 expect("Right on a card stays", Focus(), "Tank")
-expect("legend: the face buttons for the focused set", Legend(), "A Equip      Y Save      B Close")
+expect("legend: the face buttons for the focused set", Legend(), "A Equip      Y Save      View Hold to Delete      B Close")
 Press("PADDDOWN"); Press("PADDDOWN")
 expect("down past the last card: Close", Focus(), "close")
 Press("PADDDOWN")
 expect("down from Close: first card", Focus(), "Healing")
-expect("legend for the worn set: no Equip, Save still offered", Legend(), "Y Save      B Close")
+expect("legend for the worn set: no Equip, Save still offered", Legend(), "Y Save      View Hold to Delete      B Close")
 Press("PADDUP")
 expect("up from the first card: Close", Focus(), "close")
 
@@ -143,13 +143,13 @@ expect("equipped, window stays open", EQUIPPED == 11 and W:IsShown(), true)
 SETS[2].equipped, SETS[1].equipped = false, true
 ev("EQUIPMENT_SWAP_FINISHED", true, 11); NextFrame()
 expect("tick follows the swap, selection kept", Rows(), "Healing,Tank*>,Fishing")
-expect("now worn: no Equip, Save still offered", Legend(), "Y Save      B Close")
+expect("now worn: no Equip, Save still offered", Legend(), "Y Save      View Hold to Delete      B Close")
 
 -- Save: the flyouts changed a piece, so Tank isn't fully worn any more.
 SETS[1].equipped = false
 IGNORE_MARKS = { [2] = true } -- whatever Blizzard's pane had marked
 ev("PLAYER_EQUIPMENT_CHANGED"); NextFrame()
-expect("changed gear: Save offered", Legend(), "A Equip      Y Save      B Close")
+expect("changed gear: Save offered", Legend(), "A Equip      Y Save      View Hold to Delete      B Close")
 MESSAGES = {}
 Press("PAD4")
 expect("first Y asks", SAVED == nil and #MESSAGES == 1 and MESSAGES[1]:find("again", 1, true) ~= nil, true)
@@ -220,7 +220,7 @@ SETS[1].equipped = true
 GAMEPAD_BAR = true
 Toggle()
 expect("focus on the worn set", Focus(), "Tank")
-expect("legend offers X Bind", Legend(), "X Bind      Y Save      B Close")
+expect("legend offers X Bind", Legend(), "X Bind      Y Save      View Hold to Delete      B Close")
 Press("PADDDOWN")
 expect("on Fishing", Focus(), "Fishing")
 Press("PAD3")
@@ -292,8 +292,8 @@ Frame()
 expect("side panel: shown with the tab", D:IsShown(), true)
 expect("side panel: a dialog on the tab, ending above New Set", D:GetFrameStrata() == "DIALOG"
   and D.point[2] == PaperDollFrame.EquipmentManagerPane and D.point[3] == "BOTTOMRIGHT" and D.point[5] == 88, true)
-expect("side panel: the legend under the tab, clear of New Set", NS.dockedList.nav.legend.point[2] == PaperDollFrame.EquipmentManagerPane
-  and NS.dockedList.nav.legend.point[3] == "BOTTOM", true)
+expect("side panel: the legend in place of the window's own footer", NS.dockedList.nav.legend.point[1] == "TOPLEFT"
+  and NS.dockedList.nav.legend.point[2] == CharacterFrame and NS.dockedList.nav.legend.point[3] == "BOTTOMLEFT", true)
 expect("side panel: the separate window gives way", W:IsShown(), false)
 expect("side panel: lists the sets", Rows(DL), "Raid,Farm*>")
 expect("side panel: the scroll frame is told its rows changed", (DL.scroll.childRectUpdates or 0) > 0, true)
@@ -400,6 +400,31 @@ EquipmentManagerForGamepadToggle:Click()
 expect("side panel combat: can't take it back", DF:IsShown(), false)
 expect("side panel combat: still shown", D:IsShown(), true)
 COMBAT = false
+
+-- Hold View to delete: the ring fills; letting go early keeps the set.
+EquipmentManagerForGamepadToggle:Click()
+expect("delete: list has the gamepad", DF:IsShown(), true)
+expect("delete: the footer offers Hold to Delete", Legend(DL):find("Hold to Delete", 1, true) ~= nil, true)
+expect("delete: View is the list's", OVERRIDES.PADBACK ~= nil and OVERRIDES.PADBACK.owner == DF, true)
+expect("delete: the hold marker shows on the footer", DL.holdRing:IsShown(), true)
+local target = Focus(DL)
+local before = #SETS
+Press("PADBACK")
+expect("delete: holding fills the ring", DL.holdRing.holding, true)
+NOW = NOW + 0.5; NextFrame()
+Release("PADBACK")
+NOW = NOW + 1; NextFrame()
+expect("delete: let go early, nothing deleted", #SETS, before)
+expect("delete: the ring empties", DL.holdRing.holding, false)
+Press("PADBACK")
+NOW = NOW + 1; NextFrame()
+expect("delete: held for the full second, deleted", #SETS == before - 1 and DELETED ~= nil, true)
+expect("delete: the message names it", MESSAGES[#MESSAGES], target .. " deleted.")
+Release("PADBACK")
+ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
+expect("delete: the card is gone", Rows(DL):find(target, 1, true), nil)
+SETS = { { id = 31, name = "Raid" }, { id = 32, name = "Farm", equipped = true } }
+ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
 
 -- Blizzard's New Set popup: the panel steps aside, then comes back.
 GearManagerPopupFrame = CreateFrame("Frame", "GearManagerPopupFrame")

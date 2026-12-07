@@ -430,10 +430,22 @@ local function Dock()
     panel:ClearAllPoints()
     panel:SetPoint("TOPLEFT", pane, "TOPLEFT")
     panel:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, NEW_SET_CLEARANCE)
-    -- The legend goes under the Character window's right side: right under
-    -- the panel it would cover New Set.
+    -- The legend takes the place of the Character window's own footer, at
+    -- its bottom left, and covers it: Blizzard's footer ("A Select") stays
+    -- up while the list has the gamepad (seen in game, 2026-12-06). Its
+    -- position is read from Blizzard's footer (PromptedBindingFooter: TOPLEFT
+    -- at the window's BOTTOMLEFT), never changed.
     list.nav.legend:ClearAllPoints()
-    list.nav.legend:SetPoint("TOP", pane, "BOTTOM", 0, -10)
+    local frame = rawget(_G, "CharacterFrame")
+    local footer = frame and frame.leftFooter
+    local blizzard = footer and footer.inputLegend
+    if blizzard and blizzard.GetLeft and blizzard:GetLeft() then
+        list.nav.legend:SetPoint("TOPLEFT", blizzard, "TOPLEFT")
+    elseif frame then
+        list.nav.legend:SetPoint("TOPLEFT", frame, "BOTTOMLEFT")
+    else
+        list.nav.legend:SetPoint("TOPRIGHT", pane, "BOTTOMRIGHT", 0, -10)
+    end
     list:Populate(true)
     Layout()
     panel:Show()

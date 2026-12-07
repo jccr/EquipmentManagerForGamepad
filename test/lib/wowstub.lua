@@ -187,6 +187,9 @@ C_EquipmentSet = {
     UseEquipmentSet = function(id) EQUIPPED = id return true end,
     PickupEquipmentSet = function(id) local s = FindSet(id) CURSOR = s and { "equipmentset", s.name } end,
     CanUseEquipmentSets = function() return true end,
+    DeleteEquipmentSet = function(id)
+        for i, s in ipairs(SETS) do if s.id == id then table.remove(SETS, i) DELETED = id return end end
+    end,
 }
 
 -- Action bars: the cursor, PlaceAction and what a slot holds.
@@ -216,6 +219,15 @@ function GetBindingText(key) return key end
 OVERRIDES = {}
 function SetOverrideBindingClick(owner, _, key, button) OVERRIDES[key] = { owner = owner, button = button } end
 function ClearOverrideBindings(owner) for key, o in pairs(OVERRIDES) do if o.owner == owner then OVERRIDES[key] = nil end end end
+-- Letting go of a key: a click with down = false (for buttons registered
+-- for AnyUp).
+function Release(key)
+    local o = OVERRIDES[key]
+    if not o then return false end
+    local button = _G[o.button]
+    if button.scripts.OnClick then button.scripts.OnClick(button, "LeftButton", false) end
+    return true
+end
 function Press(key)
     local o = OVERRIDES[key]
     if not o then return false end

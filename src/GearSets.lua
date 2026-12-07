@@ -117,6 +117,22 @@ function ns.SaveSet(set)
     return true
 end
 
+-- Deletes a set (out of combat). Returns true when the game took it.
+function ns.DeleteSet(set)
+    ns.lastError = nil
+    if InCombatLockdown() then return false end
+    if not (set and Api("DeleteEquipmentSet")) then
+        ns.lastError = "the game's DeleteEquipmentSet is missing"
+        return false
+    end
+    local ok, err = pcall(C_EquipmentSet.DeleteEquipmentSet, set.id)
+    if not ok then
+        ns.lastError = tostring(err)
+        return false
+    end
+    return true
+end
+
 -- Puts a set on the mouse cursor, to drop on an action bar.
 function ns.PickupSet(set)
     if InCombatLockdown() or not (set and Api("PickupEquipmentSet")) then return end

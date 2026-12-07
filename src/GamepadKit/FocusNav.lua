@@ -174,17 +174,21 @@ local proxyCount = 0
 
 -- Plain buttons the bindings click while a secure item has focus; each feeds
 -- its key to the navigator.
+-- opts.extraKeys: more keys for the navigator, in bindings mode; their
+-- proxies report the release too, as HandleButton(key, false) (for holds).
 function Navigator:CreateProxies()
     self.proxies = {}
     proxyCount = proxyCount + 1
-    for _, key in ipairs(PROXY_KEYS) do
+    local function Add(key, withRelease)
         local proxy = CreateFrame("Button", "GamepadKitNavProxy" .. proxyCount .. key, UIParent)
-        proxy:RegisterForClicks("AnyDown")
-        proxy:SetScript("OnClick", function()
-            if self.active then self:HandleButton(key) end
+        if withRelease then proxy:RegisterForClicks("AnyDown", "AnyUp") else proxy:RegisterForClicks("AnyDown") end
+        proxy:SetScript("OnClick", function(_, _, down)
+            if self.active then self:HandleButton(key, down ~= false) end
         end)
         self.proxies[key] = proxy:GetName()
     end
+    for _, key in ipairs(PROXY_KEYS) do Add(key, false) end
+    for _, key in ipairs(self.opts.extraKeys or {}) do Add(key, true) end
 end
 
 -- Gamepad input for the focused item (out of combat): the window captures

@@ -82,6 +82,12 @@ local BIND_LABEL = "Bind"
 -- Navigation items: the cards, then Close.
 local CLOSE_ITEM = MAX_SETS + 1
 local SAVE_CONFIRM_SECONDS = 5
+-- Delete: hold View, as Blizzard's gamepad "tap or hold" prompts do for
+-- actions that can't be undone ("Hold to Unlearn", revoking an invite: 0.5
+-- to 1 s; GamepadSharedUtility.CreateTapOrHoldPromptedBinding).
+local DELETE_KEY = "PADBACK"
+local DELETE_HOLD_SECONDS = 1
+local DELETE_LABEL = "Hold to Delete"
 -- The footer legend, as GamepadKit's FocusNav draws it.
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
 
@@ -202,8 +208,39 @@ function List:DisarmSave()
     if self.nav and self.nav.active then self.nav:Update() end
 end
 
+-- Holding View on a card: the ring on its footer prompt fills, and the set
+-- goes when it's full. Letting go, moving, or combat cancels.
+function List:BeginDelete()
+    local set = self:SelectedSet()
+    if not set then return end
+    if InCombatLockdown() then
+        ns.Message(ns.GameString("ERR_NOT_IN_COMBAT", "You can't do that while in combat."), true)
+        return
+    end
+    local token = {}
+    self.deleteToken = token
+    if self.holdRing then self.holdRing:Begin(DELETE_HOLD_SECONDS) end
+    C_Timer.After(DELETE_HOLD_SECONDS, function()
+        if self.deleteToken ~= token then return end
+        self:CancelDelete()
+        if ns.DeleteSet(set) then
+            ns.Message(set.name .. " deleted.")
+        else
+            ns.Message("Couldn't delete " .. set.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
+        end
+    end)
+end
+
+function List:CancelDelete()
+    self.deleteToken = nil
+    if self.holdRing then self.holdRing:End() end
+end
+
 function List:Select(index)
-    if self.selected ~= index then self:DisarmSave() end
+    if self.selected ~= index then
+        self:DisarmSave()
+        self:CancelDelete()
+    end
     self.selected = index
     for i, row in ipairs(self.rows) do row.selectedArt:SetShown(i == index) end
 end
@@ -416,6 +453,7 @@ function ns.CreateSetList(opts)
         -- the sticks, triggers and shoulder buttons keep working.
         bindingsOnly = true,
         keyTargets = opts.keyTargets,
+        extraKeys = { DELETE_KEY },
         scrollFrame = scroll,
         content = content,
     })
@@ -444,20 +482,30 @@ function ns.CreateSetList(opts)
         local index = navigator.active and OnCard(navigator)
         if index then list:Select(index) end
         update(navigator)
-        if not (index and navigator.legend and navigator.legend:IsShown()) then return end
+        if not (index and navigator.legend and navigator.legend:IsShown()) then
+            list:CancelDelete()
+            if list.holdRing then list.holdRing:Hide() end
+            return
+        end
         local set = list.rows[index].set
         local prompts = {}
         if not set.isEquipped then prompts[#prompts + 1] = Kit.Prompt("PAD1", EQUIP_LABEL, LEGEND_GLYPH_SIZE, "A") end
         if list.canBind then prompts[#prompts + 1] = Kit.Prompt("PAD3", BIND_LABEL, LEGEND_GLYPH_SIZE, "X") end
         prompts[#prompts + 1] = Kit.Prompt("PAD4", list.saveArmed and (SAVE_LABEL .. "?") or SAVE_LABEL,
             LEGEND_GLYPH_SIZE, "Y")
+        -- The legend up to and including the View glyph (the width of text
+        -- ending in spaces leaves the spaces out, so the glyph ends it).
+        local through = table.concat(prompts, LEGEND_SPACER) .. LEGEND_SPACER
+            .. Kit.Glyph(DELETE_KEY, LEGEND_GLYPH_SIZE, "View")
+        prompts[#prompts + 1] = Kit.Prompt(DELETE_KEY, DELETE_LABEL, LEGEND_GLYPH_SIZE, "View")
         prompts[#prompts + 1] = Kit.Prompt("PAD2", backLabel, LEGEND_GLYPH_SIZE, "B")
         local text = navigator.legend.text
         text:SetText(table.concat(prompts, LEGEND_SPACER))
         navigator.legend:SetWidth(math.max(200, (text:GetStringWidth() or 0) + 56))
+        list:PlaceHoldRing(through)
     end
     local handle = nav.HandleButton
-    nav.HandleButton = function(navigator, key)
+    nav.HandleButton = function(navigator, key, down)
         local index = OnCard(navigator)
         if index then
             if key == "PADDLEFT" and opts.onLeft then
@@ -480,9 +528,104 @@ function ns.CreateSetList(opts)
                 list:Save()
                 navigator:Update()
                 return true
+            elseif key == DELETE_KEY then
+                if down then list:BeginDelete() else list:CancelDelete() end
+                return true
             end
+        end
+        if key == DELETE_KEY then
+            if not down then list:CancelDelete() end
+            return true
         end
         return handle(navigator, key)
     end
+    list.holdRing = ns.CreateHoldRing(nav.legend, LEGEND_GLYPH_SIZE)
     return list
+end
+
+-- Puts the hold ring over the View glyph in the footer: `through` is the
+-- legend text up to and including that glyph, measured in the legend's font.
+function List:PlaceHoldRing(through)
+    local ring, legend = self.holdRing, self.nav.legend
+    if not ring then return end
+    ring.measure:SetText(through)
+    local width = ring.measure:GetStringWidth() or 0
+    ring:ClearAllPoints()
+    ring:SetPoint("CENTER", legend.text, "LEFT", width - ring.glyphSize / 2, 0)
+    ring:Show()
+end
+
+-- Blizzard's press-and-hold marker and fill ring for a footer button
+-- (InputIconTextureFrameTemplate, Blizzard_SharedXML InputIconTexture.xml),
+-- built from the same art on our own frame: that template registers itself
+-- with Blizzard's input icon manager when it loads.
+function ns.CreateHoldRing(legend, size)
+    -- The ring covers the button art exactly (its textures share the art's
+    -- bounds in Blizzard's template), centered on the glyph.
+    local ring = CreateFrame("Frame", nil, legend)
+    ring.glyphSize = size
+    ring:SetSize(size, size)
+    ring:SetFrameLevel(legend:GetFrameLevel() + 2)
+    ring.measure = legend:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ring.measure:Hide()
+    local function Art(layer, sublevel, atlas)
+        local texture = ring:CreateTexture(nil, layer, nil, sublevel)
+        texture:SetAllPoints()
+        if Kit.AtlasExists(atlas) then texture:SetAtlas(atlas) end
+        return texture
+    end
+    ring.indicatorBG = Art("BACKGROUND", 0, "gamepad-press&hold-indicator-BG")
+    ring.indicator = Art("ARTWORK", 1, "gamepad-press&hold-indicator")
+    ring.loadBarBG = Art("BACKGROUND", 1, "gamepad-press&hold-loadBar-BG")
+    ring.loadBarGlow = Art("BACKGROUND", 2, "gamepad-press&hold-loadBar-glw-BG")
+    ring.loadBar = Art("ARTWORK", 0, "gamepad-press&hold-loadBar")
+    ring.loadBar:SetRotation(math.pi)
+    ring.spinnerTip = Art("ARTWORK", 2, "gamepad-press&hold-spinnerTip")
+
+    local anim = ring:CreateAnimationGroup()
+    anim:SetToFinalAlpha(true)
+    local spin = anim:CreateAnimation("Rotation")
+    spin:SetTarget(ring.spinnerTip)
+    spin:SetDegrees(-360)
+    spin:SetOrigin("CENTER", 0, 0)
+    local ok, fill = pcall(anim.CreateAnimation, anim, "RadialProgress")
+    if ok and fill then
+        fill:SetTarget(ring.loadBar)
+        if fill.SetFromPercent then fill:SetFromPercent(0) end
+        if fill.SetToPercent then fill:SetToPercent(1) end
+    else
+        fill = nil
+    end
+    local glow = anim:CreateAnimation("Alpha")
+    glow:SetTarget(ring.loadBarGlow)
+    glow:SetFromAlpha(0)
+    glow:SetToAlpha(1)
+    ring.anim, ring.parts = anim, { spin, fill, glow }
+
+    -- Idle: the hold marker. Holding: the fill ring.
+    local function Holding(on)
+        ring.indicatorBG:SetShown(not on)
+        ring.indicator:SetShown(not on)
+        ring.loadBarBG:SetShown(on)
+        ring.loadBarGlow:SetShown(on)
+        ring.loadBar:SetShown(on)
+        ring.spinnerTip:SetShown(on)
+    end
+    ring.Holding = Holding
+    anim:SetScript("OnFinished", function() Holding(false) end)
+    anim:SetScript("OnStop", function() Holding(false) end)
+    function ring:Begin(duration)
+        Holding(true)
+        for _, part in pairs(self.parts) do part:SetDuration(duration) end
+        self.anim:Play()
+        self.holding = true
+    end
+    function ring:End()
+        self.holding = false
+        if self.anim:IsPlaying() then self.anim:Stop() end
+        Holding(false)
+    end
+    Holding(false)
+    ring:Hide()
+    return ring
 end
