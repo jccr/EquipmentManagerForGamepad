@@ -11,17 +11,20 @@ local _, ns = ...
 --   - our own icon grid over Blizzard's: the same icons in the same order
 --     (the gear you're wearing first), with a chevron the D-pad moves, LB/RB
 --     paging, and A picking an icon,
---   - Y presses Blizzard's own Okay and B its Cancel.
+--   - Y creates the set (or saves the changes), B cancels; with no name
+--     typed, a new set is named after your spec (shown greyed in the box).
 -- Why our own grid: Blizzard's can't be scrolled from addon code without
 -- tainting its buttons (its scroll arrows act on mouse down, so a secure
 -- click can't press them), and the taint would reach Blizzard's gamepad
 -- bindings when the popup closes. Our grid touches nothing of Blizzard's.
--- Y and B go to secure buttons that click Blizzard's Okay and Cancel, so the
--- game runs Blizzard's code untainted, as for a key bound to them; Blizzard
--- creates (or renames) the set with its own selected icon, and the icon
--- picked here is then put on the set with C_EquipmentSet.ModifyEquipmentSet,
--- which changes only the saved set.
--- The name still needs a keyboard (or an on-screen one).
+-- Y and B both go to secure buttons that click Blizzard's Cancel, so the
+-- game closes the popup with Blizzard's own code, untainted, as for a key
+-- bound to it. After that, Y saves the set itself, as Blizzard's Okay
+-- would (GearManagerPopupFrameMixin:OkayButton_OnClick): the name and the
+-- icon are read from the popup (only read) before it closes, and
+-- C_EquipmentSet.CreateEquipmentSet / ModifyEquipmentSet change only the
+-- saved sets. What Blizzard's Okay would refuse (a name already taken, too
+-- many sets) leaves the popup open with a message.
 local Kit = ns.GamepadKit
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
 -- Blizzard's grid (IconSelectorPopupFrameTemplate: 494x361, 10 across,
@@ -286,30 +289,132 @@ for key, action in pairs(KEYS) do
     plain[key] = button:GetName()
 end
 
--- Y: what Blizzard will save, read before its Okay runs; once the popup has
--- closed (the set saved), our pick goes on that set.
-local pending
-create:SetScript("PreClick", function()
-    local popup = Popup()
+-- ---------------------------------------------------------------------------
+-- Saving
+-- ---------------------------------------------------------------------------
+local function Modes()
+    return rawget(_G, "IconSelectorPopupFrameModes") or { New = 1, Edit = 2 }
+end
+
+local function IsNew(popup)
+    return not (popup and popup.mode ~= nil and popup.mode ~= Modes().New)
+end
+
+local function TypedName(popup)
     local box = popup and popup.BorderBox
     local edit = box and box.IconSelectorEditBox
-    local name = edit and edit.GetText and edit:GetText()
-    pending = (picked ~= nil and type(name) == "string" and name ~= "") and { name = name, icon = picked } or nil
+    local ok, text = pcall(function() return edit:GetText() end)
+    if not ok or type(text) ~= "string" then return "" end
+    return (text:gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- Your spec's name ("Enhancement"), else your class's; then "Enhancement 2"
+-- and on if that's taken.
+local function SuggestedName()
+    local base
+    local spec = C_SpecializationInfo and C_SpecializationInfo.GetSpecialization
+    if spec then
+        local okIndex, index = pcall(spec)
+        if okIndex and type(index) == "number" and index > 0 then
+            local okInfo, _, name = pcall(C_SpecializationInfo.GetSpecializationInfo, index, false, false, nil, UnitSex("player"))
+            if okInfo and type(name) == "string" and name ~= "" then base = name end
+        end
+    end
+    base = base or UnitClass("player") or "Set"
+    local name, n = base, 1
+    while C_EquipmentSet.GetEquipmentSetID(name) do
+        n = n + 1
+        name = base .. " " .. n
+    end
+    return name
+end
+
+-- The name a save would use: typed, else (new set) the suggestion, else
+-- (editing) the set's own.
+local function NameToSave(popup)
+    local typed = TypedName(popup)
+    if typed ~= "" then return typed end
+    if IsNew(popup) then return SuggestedName() end
+    return popup.origName
+end
+
+local function SelectedIcon(popup)
+    if picked ~= nil then return picked end
+    local area = popup.BorderBox and popup.BorderBox.SelectedIconArea
+    local button = area and area.SelectedIconButton
+    local ok, texture = pcall(function() return button:GetIconTexture() end)
+    return ok and texture or nil
+end
+
+-- What Y would do, or nil and why not (Blizzard's Okay refuses the same).
+local function PlanSave(popup)
+    local name = NameToSave(popup)
+    if type(name) ~= "string" or name == "" then return nil end
+    local existing = C_EquipmentSet.GetEquipmentSetID(name)
+    if IsNew(popup) then
+        if existing then
+            return nil, "A set named " .. name .. " already exists."
+        end
+        local max = rawget(_G, "MAX_EQUIPMENT_SETS_PER_PLAYER")
+        if max and C_EquipmentSet.GetNumEquipmentSets() >= max then
+            return nil, ns.GameString("EQUIPMENT_SETS_TOO_MANY", "You have too many equipment sets.")
+        end
+        return { new = true, name = name, icon = SelectedIcon(popup) }
+    end
+    local id = popup.origName and C_EquipmentSet.GetEquipmentSetID(popup.origName)
+    if not id then return nil end
+    if existing and existing ~= id then
+        return nil, "A set named " .. name .. " already exists."
+    end
+    return { id = id, name = name, icon = SelectedIcon(popup) }
+end
+
+local function Save(job)
+    local ok, err
+    if job.new then
+        ok, err = pcall(C_EquipmentSet.CreateEquipmentSet, job.name, job.icon)
+    else
+        ok, err = pcall(C_EquipmentSet.ModifyEquipmentSet, job.id, job.name, job.icon)
+    end
+    if not ok then ns.Message("Couldn't save " .. job.name .. ": " .. tostring(err), true) end
+end
+
+-- Y: the plan is made before the click (the popup still open); the click
+-- closes the popup through Blizzard's Cancel; then the set is saved. A
+-- refused save clicks nothing, so the popup stays open.
+local pending
+create:SetScript("PreClick", function(self)
+    if InCombatLockdown() then return end
+    local popup = Popup()
+    local job, why
+    if popup and popup:IsShown() then job, why = PlanSave(popup) end
+    pending = job
+    local box = popup and popup.BorderBox
+    self:SetAttribute("clickbutton", job and box and box.CancelButton or nil)
+    if why then ns.Message(why, true) end
 end)
 create:SetScript("PostClick", function()
     local job = pending
-    if not job then return end
-    C_Timer.After(0.2, function()
-        if pending ~= job then return end
-        pending = nil
-        local popup = Popup()
-        if popup and popup:IsShown() then return end -- not saved (a message says why)
-        local id = C_EquipmentSet.GetEquipmentSetID and C_EquipmentSet.GetEquipmentSetID(job.name)
-        if id and C_EquipmentSet.ModifyEquipmentSet and not InCombatLockdown() then
-            pcall(C_EquipmentSet.ModifyEquipmentSet, id, job.name, job.icon)
-        end
-    end)
+    pending = nil
+    local popup = Popup()
+    if job and not (popup and popup:IsShown()) then Save(job) end
 end)
+
+-- The suggested name, greyed in the empty name box (ours, over it).
+local placeholder = owner:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+placeholder:Hide()
+local function UpdatePlaceholder()
+    local popup = Popup()
+    local edit = popup and popup.BorderBox and popup.BorderBox.IconSelectorEditBox
+    if not (edit and grid:IsShown() and IsNew(popup) and TypedName(popup) == "") then
+        placeholder:Hide()
+        return
+    end
+    placeholder:ClearAllPoints()
+    placeholder:SetPoint("LEFT", edit, "LEFT", 6, 0)
+    placeholder:SetText(SuggestedName())
+    placeholder:Show()
+end
 
 local bound = false
 local function Bind(on)
@@ -319,7 +424,6 @@ local function Bind(on)
     if not on then return end
     local popup = Popup()
     local box = popup and popup.BorderBox
-    create:SetAttribute("clickbutton", box and box.OkayButton)
     cancel:SetAttribute("clickbutton", box and box.CancelButton)
     for key, name in pairs(plain) do SetOverrideBindingClick(owner, true, key, name, "LeftButton") end
     SetOverrideBindingClick(owner, true, "PAD4", create:GetName(), "LeftButton")
@@ -328,9 +432,7 @@ end
 
 local function PromptText()
     local popup = Popup()
-    local modes = rawget(_G, "IconSelectorPopupFrameModes")
-    local isNew = not (modes and popup and popup.mode ~= modes.New)
-    local action = isNew and ns.GameString("CREATE", "Create") or ns.GameString("SAVE", "Save")
+    local action = IsNew(popup) and ns.GameString("CREATE", "Create") or ns.GameString("SAVE", "Save")
     return table.concat({
         Kit.Glyph("PADLSHOULDER", LEGEND_GLYPH_SIZE, "LB") .. Kit.Glyph("PADRSHOULDER", LEGEND_GLYPH_SIZE, "RB") .. " Page",
         Kit.Prompt("PAD1", "Pick Icon", LEGEND_GLYPH_SIZE, "A"),
@@ -361,6 +463,7 @@ local function Open(popup)
     grid:Show()
     legend:Show()
     Draw()
+    UpdatePlaceholder()
     -- The bar's height is known once the grid has been laid out.
     C_Timer.After(0, function() if grid:IsShown() then Draw() end end)
 end
@@ -370,6 +473,7 @@ local function Close()
     grid:Hide()
     preview:Hide()
     legend:Hide()
+    placeholder:Hide()
     picked = nil
 end
 
@@ -401,7 +505,10 @@ owner:SetScript("OnUpdate", function(_, elapsed)
         if opened then Bind(true) else Close() end
     elseif not want and grid:IsShown() then
         Close()
-    elseif want and Filter() ~= shownFilter then
+    elseif want then
+        UpdatePlaceholder()
+    end
+    if want and grid:IsShown() and Filter() ~= shownFilter then
         -- Blizzard's filter dropdown changed the list: start over at the top.
         shownFilter = Filter()
         top, cursor = 1, 1
@@ -416,8 +523,9 @@ owner:SetScript("OnEvent", function()
     grid:Hide()
     preview:Hide()
     legend:Hide()
+    placeholder:Hide()
 end)
 ns.popupNav = {
-    legend = legend, chevron = chevron, grid = grid,
+    legend = legend, chevron = chevron, grid = grid, placeholder = placeholder,
     State = function() return top, cursor, picked, Count() end,
 }

@@ -189,6 +189,12 @@ C_EquipmentSet = {
     CanUseEquipmentSets = function() return true end,
     GetEquipmentSetID = function(name) for _, s in ipairs(SETS) do if s.name == name then return s.id end end end,
     ModifyEquipmentSet = function(id, name, icon) local s = FindSet(id) if s then s.name, s.icon = name, icon end end,
+    GetNumEquipmentSets = function() return #SETS end,
+    CreateEquipmentSet = function(name, icon)
+        local id = 100
+        for _, s in ipairs(SETS) do id = math.max(id, s.id + 1) end
+        SETS[#SETS + 1] = { id = id, name = name, icon = icon }
+    end,
     DeleteEquipmentSet = function(id)
         for i, s in ipairs(SETS) do if s.id == id then table.remove(SETS, i) DELETED = id return end end
     end,
@@ -376,3 +382,10 @@ function GetLooseMacroIcons(t) for i = 1, 100 do t[#t + 1] = "spell_" .. i end e
 function GetLooseMacroItemIcons(t) for i = 1, 50 do t[#t + 1] = 2000 + i end end
 function GetMacroIcons() end
 function GetMacroItemIcons() end
+
+-- The spec ("Enhancement"), for set names.
+function UnitSex() return 2 end
+C_SpecializationInfo = {
+    GetSpecialization = function() return SPEC_INDEX or 2 end,
+    GetSpecializationInfo = function(i) return 260 + i, ({ "Elemental", "Enhancement", "Restoration" })[i] end,
+}
