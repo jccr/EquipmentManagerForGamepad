@@ -43,13 +43,17 @@ local _, ns = ...
 --     onLeft = function(),    -- optional: D-pad Left from a card
 --     onRight = function(),   -- optional: D-pad Right from a card
 --     onUpFromFirst = function(), -- optional: D-pad Up from the first card
+--                             --   (returning false: the list wraps instead)
 --     onRowClick = function(index), -- optional: a card clicked with the mouse
 --     onDownFromLast = function(), -- optional: D-pad Down from the last card
 --                             --   (else it wraps to the first, or Close)
 --     onEquipped = function(set),
 --     onBind = function(set), -- the host opens the prompt (see ns.BindSet)
---     newSetButton = "Name",  -- optional: a "+ New Set" card after the sets;
---                             --   A on it clicks this (secure) button
+--     newSetButton = "Name",  -- optional, with newSetCard: a New Set item
+--     newSetCard = frame,     --   after the sets: the host's frame (placed
+--                             --   by the host, outside the scrolling list;
+--                             --   card:SetFocused(on) lights it); A on it
+--                             --   clicks the newSetButton (secure) button
 -- })
 -- list:Populate(fresh) -> count   list:Refresh()   list:StartItem()   list:Height()
 -- list.nav, list.scroll, list.sets, list.selected
@@ -246,7 +250,15 @@ function List:Select(index)
         self:CancelDelete()
     end
     self.selected = index
-    for i, row in ipairs(self.rows) do row.selectedArt:SetShown(i == index) end
+    self:ShowSelection()
+end
+
+-- The lit card: the New Set card while the chevron is on it (the selected
+-- set stays selected underneath), else the selected set.
+function List:ShowSelection()
+    local onNew = self.newRow ~= nil and self.nav ~= nil and self.nav.active and self.nav.index == self.newItem
+    for i, row in ipairs(self.rows) do row.selectedArt:SetShown(not onNew and i == self.selected) end
+    if self.newRow and self.newRow.SetFocused then self.newRow:SetFocused(onNew and true or false) end
 end
 
 function List:CreateRow(index)
@@ -325,42 +337,6 @@ function List:CreateRow(index)
     self.rows[index] = row
 end
 
--- The "+ New Set" card after the sets, styled as Blizzard's New Set button
--- (green name, its plus icon). A on it goes to the host's secure button; a
--- mouse click just puts the chevron on it (Blizzard's own New Set button,
--- under the list, is the mouse's way).
-function List:CreateNewRow()
-    local row = CreateFrame("Button", nil, self.content)
-    row:SetSize(ROW_WIDTH, ROW_HEIGHT)
-    local card = row:CreateTexture(nil, "BACKGROUND")
-    card:SetSize(CARD_WIDTH, CARD_HEIGHT)
-    card:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_LEFT, 0)
-    Art(card, "UI-Character-Info-OutfitCard", false, 0.15, 0.15, 0.15, 0.7)
-    local hover = row:CreateTexture(nil, "BACKGROUND", nil, 1)
-    hover:SetSize(CARD_WIDTH, CARD_HEIGHT)
-    hover:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_LEFT, 0)
-    Art(hover, "UI-Character-Info-OutfitCard-Hover", false, 1, 1, 1, 0.1)
-    hover:Hide()
-    row.icon = row:CreateTexture(nil, "ARTWORK")
-    row.icon:SetPoint("CENTER", row, "LEFT", 22, 0)
-    if not Art(row.icon, "UI-Character-Info-Icon-Add", true) then
-        row.icon:SetSize(30, 30)
-        row.icon:SetTexture("Interface\\PaperDollInfoFrame\\Character-Plus")
-    end
-    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontGreen")
-    row.text:SetSize(98, 38)
-    row.text:SetJustifyH("LEFT")
-    row.text:SetPoint("LEFT", row, "LEFT", 55, 0)
-    row.text:SetText(NEW_LABEL)
-    row:SetScript("OnEnter", function() hover:Show() end)
-    row:SetScript("OnLeave", function() hover:Hide() end)
-    row:SetScript("OnClick", function()
-        if self.opts.onRowClick then self.opts.onRowClick(self.newItem) end
-    end)
-    row:Hide()
-    self.newRow = row
-end
-
 -- Up/Down through the cards, wrapping through Close when there is one.
 -- (onDownFromLast catches Down on the last card before this applies.)
 function List:SetNeighbors(count)
@@ -368,7 +344,7 @@ function List:SetNeighbors(count)
     local new = self.newRow and self.newItem or nil
     for index = 1, count do
         items[index].neighbors = {
-            PADDUP = index > 1 and index - 1 or close or count,
+            PADDUP = index > 1 and index - 1 or close or new or count,
             PADDDOWN = index < count and index + 1 or new or close or 1,
             PADDLEFT = index,
             PADDRIGHT = index,
@@ -424,16 +400,7 @@ function List:Populate(fresh)
         end
     end
     self.empty:SetShown(count == 0)
-    -- The New Set card goes after the cards, or under the empty-list text.
-    local top, rows = 0, count
-    if self.newRow then
-        if count == 0 then top = self:EmptyHeight() + ROW_GAP end
-        self.newRow:ClearAllPoints()
-        self.newRow:SetPoint("TOPLEFT", self.content, "TOPLEFT", self.cardsLeft, -(top + count * ns.ROW_PITCH))
-        self.newRow:Show()
-        rows = count + 1
-    end
-    self.content:SetHeight(math.max(1, top + rows * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
+    self.content:SetHeight(math.max(1, count * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
     self.count = count
     self.canBind = ns.CanBindToGamepadBar()
     self:SetNeighbors(count)
@@ -450,7 +417,7 @@ end
 
 -- The height the list needs: the cards, or the empty-list text.
 function List:Height()
-    if self.count == 0 and not self.newRow then return self:EmptyHeight() end
+    if self.count == 0 then return self:EmptyHeight() end
     return self.content:GetHeight()
 end
 
@@ -512,9 +479,8 @@ function ns.CreateSetList(opts)
     list.empty:SetText(opts.emptyText or "")
     list.empty:Hide()
 
-    list.cardsLeft = math.max(0, math.floor((width - ns.CARD_SPAN) / 2))
     for index = 1, MAX_SETS do list:CreateRow(index) end
-    if opts.newSetButton then list:CreateNewRow() end
+    list.newRow = opts.newSetButton and opts.newSetCard or nil
 
     local nav = Kit.CreateFocusNavigator(opts.navWindow, {
         onClose = opts.onClose,
@@ -540,7 +506,7 @@ function ns.CreateSetList(opts)
     if list.newRow then
         -- A goes straight to the host's secure button (see newSetButton).
         list.newItem = (opts.closeButton and CLOSE_ITEM or MAX_SETS) + 1
-        list.items[list.newItem] = { kind = "button", anchor = list.newRow, offset = 2,
+        list.items[list.newItem] = { kind = "button", anchor = list.newRow, offset = 2, noScroll = true,
             secureButton = opts.newSetButton, label = NEW_LABEL }
         nav:AddItem(list.items[list.newItem])
     end
@@ -559,6 +525,7 @@ function ns.CreateSetList(opts)
         local index = navigator.active and OnCard(navigator)
         if index then list:Select(index) end
         update(navigator)
+        list:ShowSelection()
         local onNew = navigator.active and list.newRow and navigator.index == list.newItem
         if onNew and navigator.legend and navigator.legend:IsShown() then
             list:CancelDelete()
@@ -601,11 +568,10 @@ function ns.CreateSetList(opts)
             elseif key == "PADDRIGHT" and opts.onRight then
                 opts.onRight()
                 return true
-            elseif key == "PADDUP" and index == 1 and opts.onUpFromFirst then
-                opts.onUpFromFirst()
+            elseif key == "PADDUP" and index == 1 and opts.onUpFromFirst and opts.onUpFromFirst() ~= false then
                 return true
-            elseif key == "PADDDOWN" and index == list.count and not list.newRow and opts.onDownFromLast then
-                opts.onDownFromLast()
+            elseif key == "PADDDOWN" and index == list.count and not list.newRow and opts.onDownFromLast
+                and opts.onDownFromLast() ~= false then
                 return true
             elseif key == "PAD3" then
                 local set = list.rows[index].set
@@ -629,11 +595,9 @@ function ns.CreateSetList(opts)
             if key == "PADDLEFT" and opts.onLeft then
                 opts.onLeft()
                 return true
-            elseif key == "PADDDOWN" and opts.onDownFromLast then
-                opts.onDownFromLast()
+            elseif key == "PADDDOWN" and opts.onDownFromLast and opts.onDownFromLast() ~= false then
                 return true
-            elseif key == "PADDUP" and list.count == 0 and opts.onUpFromFirst then
-                opts.onUpFromFirst()
+            elseif key == "PADDUP" and list.count == 0 and opts.onUpFromFirst and opts.onUpFromFirst() ~= false then
                 return true
             elseif key == "PADDRIGHT" or key == "PAD3" or key == "PAD4" then
                 return true

@@ -7,10 +7,13 @@ local _, ns = ...
 -- ScrollBox measured 0x352 in game, 2026-12-05: gamepad mode re-anchors it
 -- with one point and a height, PaperDollEquipmentManagerPaneMixin:
 -- InitializeGamepad). This covers that empty list with ours, from the moment
--- the tab opens until it closes. It covers Blizzard's New Set button too:
--- our list ends with its own New Set card (which presses Blizzard's), and
--- the list gets the room. Blizzard's cursor can still land on the covered
--- button; when it does, the list takes the gamepad, on that card.
+-- the tab opens until it closes. It covers Blizzard's New Set button too,
+-- with our own New Set button drawn in its place (its art, the separator
+-- line above it from the keyboard layout), the last item of our list: A
+-- on it presses Blizzard's. Blizzard's cursor can still land on the covered
+-- button (its chevron, which we can't hide, then points at ours); when it
+-- does, the list takes the gamepad, on our button. The mouse goes through
+-- that strip to Blizzard's button underneath.
 --
 -- Why DIALOG strata: a panel over the tab in the Character window's strata
 -- (MEDIUM) drew nothing but the chevron (TOOLTIP strata), even at a level
@@ -34,12 +37,14 @@ local _, ns = ...
 --     tabs always works and hides the list),
 --   - the Show Equipment Manager binding brings focus back.
 local Kit = ns.GamepadKit
-local HINT_HEIGHT = 26
 local HINT_GLYPH_SIZE = 22
 -- Blizzard's tab (PaperDollFrame.xml, EquipmentManagerPane, 233x404 in
--- game): the panel fills it, over New Set (34 tall at 50 above the bottom).
--- The pane's border is about 4 wide; the list sits inside.
+-- game): the panel fills it. New Set is 180x34 at 50 above the bottom; its
+-- list ends 105 above the bottom, where the separator line hangs. The
+-- pane's border is about 4 wide; the list sits inside.
 local BOTTOM_CLEARANCE = 0
+local NEW_SET_WIDTH, NEW_SET_HEIGHT, NEW_SET_Y = 180, 34, 50
+local LIST_BOTTOM = 105
 local INSET = 4
 local LIST_TOP = 16
 local LIST_WIDTH = 225
@@ -58,6 +63,13 @@ panel:Hide()
 -- Blizzard's empty list and anything under the tab, like a bank window.
 local BACKGROUND_ATLAS = "common-dropdown-bg"
 local GLOW_ATLAS = "gamepad-menuproxy-focus-prototype"
+-- The dropdown background is see-through in places: Blizzard's covered New
+-- Set button showed through it (seen in game, 2026-12-07). A solid layer
+-- underneath hides what's under the panel.
+local solid = panel:CreateTexture(nil, "BACKGROUND", nil, -8)
+solid:SetPoint("TOPLEFT", INSET, -INSET)
+solid:SetPoint("BOTTOMRIGHT", -INSET, 0)
+solid:SetColorTexture(0, 0, 0, 1)
 local background = panel:CreateTexture(nil, "BACKGROUND", nil, -7)
 background:SetPoint("TOPLEFT", INSET, -INSET)
 background:SetPoint("BOTTOMRIGHT", -INSET, 0)
@@ -118,9 +130,7 @@ local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 6)
 hint:Hide()
 
-local list, Focus, Release, ArmUp
--- Whether D-pad Up is ours while Blizzard's cursor is on New Set.
-local upArmed = false
+local list, Focus, Release
 
 -- Under the list while it doesn't have the gamepad: how to get back in.
 local function UpdateHint()
@@ -131,16 +141,12 @@ local function UpdateHint()
         return
     end
     local key = GetBindingKey and GetBindingKey(ns.TOGGLE_BINDING)
-    if upArmed then
-        hint:SetText(Kit.Glyph("PADDUP", HINT_GLYPH_SIZE, "Up") .. " Back to Your Sets")
-    elseif key then
-        hint:SetText(Kit.BindingGlyph(key, HINT_GLYPH_SIZE, GetBindingText and GetBindingText(key) or key)
-            .. " Choose a Set")
-    else
-        -- No key: Up from New Set is the way back in.
+    if not key then
         hint:Hide()
         return
     end
+    hint:SetText(Kit.BindingGlyph(key, HINT_GLYPH_SIZE, GetBindingText and GetBindingText(key) or key)
+        .. " Choose a Set")
     hint:Show()
 end
 ns.UpdateDockedHint = UpdateHint
@@ -172,6 +178,61 @@ local newSet = CreateFrame("Button", "EquipmentManagerForGamepadNewSet", UIParen
 newSet:RegisterForClicks("AnyDown")
 newSet:SetAttribute("type", "click")
 
+-- Our New Set button, where Blizzard's is and drawn like it
+-- (PaperDollTertiaryButtonTemplate: the tertiary button art, the plus 13 in,
+-- green New Set 35 in); lit with the art's hover state while focused. It
+-- takes no mouse: clicks go through to Blizzard's button underneath.
+local newSetCard = CreateFrame("Frame", nil, panel)
+newSetCard:SetSize(NEW_SET_WIDTH, NEW_SET_HEIGHT)
+newSetCard:SetPoint("BOTTOM", panel, "BOTTOM", 0, NEW_SET_Y)
+newSetCard:EnableMouse(false)
+local newSetState = newSetCard:CreateTexture(nil, "BACKGROUND")
+newSetState:SetAllPoints()
+local function NewSetArt(state)
+    local atlas = "common-button-tertiary-" .. state
+    if Kit.AtlasExists(atlas) then newSetState:SetAtlas(atlas) else newSetState:SetColorTexture(1, 1, 1, state == "hover" and 0.12 or 0.05) end
+end
+NewSetArt("normal")
+local newSetIcon = newSetCard:CreateTexture(nil, "ARTWORK")
+newSetIcon:SetPoint("LEFT", 13, 0)
+if Kit.AtlasExists("UI-Character-Info-Icon-Add") then
+    newSetIcon:SetAtlas("UI-Character-Info-Icon-Add", true)
+else
+    newSetIcon:SetSize(16, 16)
+    newSetIcon:SetTexture("Interface/PaperDollInfoFrame/Character-Plus")
+end
+local newSetText = newSetCard:CreateFontString(nil, "ARTWORK", "GameFontGreen")
+newSetText:SetSize(80, NEW_SET_HEIGHT)
+newSetText:SetJustifyH("LEFT")
+newSetText:SetPoint("LEFT", 35, 0)
+newSetText:SetText(ns.GameString("PAPERDOLL_NEWEQUIPMENTSET", "New Set"))
+function newSetCard:SetFocused(on)
+    self.focused = on
+    NewSetArt(on and "hover" or "normal")
+end
+newSetCard.text = newSetText
+-- The line between the list and New Set (the keyboard layout's
+-- UI-Character-Info-ScrollLine under its list).
+local separator = panel:CreateTexture(nil, "ARTWORK")
+separator:SetPoint("TOP", panel, "BOTTOM", 0, LIST_BOTTOM)
+if Kit.AtlasExists("UI-Character-Info-ScrollLine") then
+    separator:SetAtlas("UI-Character-Info-ScrollLine", true)
+else
+    separator:SetSize(200, 2)
+    separator:SetColorTexture(1, 1, 1, 0.15)
+end
+-- The mouse passes through the strip below the line to Blizzard's button.
+panel:SetHitRectInsets(0, 0, 0, LIST_BOTTOM)
+
+local NewSetHasCursor
+-- Up from the first set, Down from New Set: hand the gamepad back, unless
+-- Blizzard's cursor is on its covered New Set (false: the list wraps).
+local function LeaveUnlessHidden()
+    local read, on = pcall(NewSetHasCursor)
+    if read and on then return false end
+    Release(true)
+end
+
 list = ns.CreateSetList({
     parent = panel,
     navWindow = focus,
@@ -183,11 +244,14 @@ list = ns.CreateSetList({
     onLeft = function() Release(true) end,
     -- Left, Up from the first set and Down from the last hand the gamepad
     -- back (see Release). Right stays on the set.
-    onDownFromLast = function() Release(true) end,
-    onUpFromFirst = function() Release(true) end,
+    -- With Blizzard's cursor on its covered New Set (where you couldn't see
+    -- it), these wrap around the list instead: we keep the gamepad.
+    onDownFromLast = function() return LeaveUnlessHidden() end,
+    onUpFromFirst = function() return LeaveUnlessHidden() end,
     -- Clicking a set gives the list the gamepad, on that set.
     onRowClick = function(index) Focus(index) end,
     newSetButton = newSet:GetName(),
+    newSetCard = newSetCard,
     -- X: close the Character window, then bind (see closeAndBind).
     keyTargets = function()
         if not (list and list.canBind and CloseButton()) then return nil end
@@ -227,9 +291,9 @@ end)
 if list.nav.glow then list.nav.glow:SetAlpha(0) end
 list.scroll:SetPoint("TOP", panel, "TOP", 0, -LIST_TOP)
 
--- The cards scroll when they don't all fit above the hint.
+-- The cards scroll when they don't all fit above the separator line.
 local function Layout()
-    local room = panel:GetHeight() - LIST_TOP - HINT_HEIGHT
+    local room = panel:GetHeight() - LIST_TOP - LIST_BOTTOM - 4
     list.scroll:SetHeight(math.max(ns.ROW_PITCH, math.min(list:Height(), room)))
     list:UpdateScroll()
 end
@@ -249,7 +313,6 @@ Focus = function(startItem)
         return false
     end
     if not focus:IsShown() then
-        ArmUp(false)
         list.nav:SetStartItem(list:ItemShown(startItem) and startItem or list:StartItem())
         focus:Show()
     end
@@ -267,7 +330,6 @@ end
 -- than the popup or an empty list taking it. If Blizzard's cursor is then on
 -- its covered New Set button, the list leaves it there (see the watcher).
 local leftOnNewSet = false
-local NewSetHasCursor
 Release = function(byYou)
     if byYou and focus:IsShown() then
         local read, on = pcall(NewSetHasCursor)
@@ -303,16 +365,10 @@ local function GamepadUIOn()
 end
 
 -- ---------------------------------------------------------------------------
--- Up from New Set, back into the list
+-- Blizzard's cursor on its covered New Set button
 -- ---------------------------------------------------------------------------
--- Blizzard's cursor can't reach our panel, so while it rests on New Set,
--- D-pad Up is ours: an override binding on our own frame, which wins over
--- Blizzard's (verified 2026-12-05). We only read where its cursor is
--- (SmartNavigation:GetCurrentButton, Blizzard_GamepadSmartNavigation);
--- nothing of it is hooked or changed.
-local backIn = CreateFrame("Button", "EquipmentManagerForGamepadDockedBackIn", panel)
-backIn:SetScript("OnClick", function() Focus(list.count) end)
-
+-- We only read where its cursor is (SmartNavigation:GetCurrentButton,
+-- Blizzard_GamepadSmartNavigation); nothing of it is hooked or changed.
 NewSetHasCursor = function()
     local nav, pane = rawget(_G, "SmartNavigation"), Pane()
     if not (nav and nav.GetCurrentButton and pane and pane.NewSet) then return false end
@@ -320,19 +376,7 @@ NewSetHasCursor = function()
     return ok and ns.Readable(button) == pane.NewSet
 end
 
--- Override bindings can't change in combat; entering combat drops it.
-ArmUp = function(want)
-    if want == upArmed or InCombatLockdown() then return end
-    upArmed = want
-    if want then
-        SetOverrideBindingClick(backIn, true, "PADDUP", backIn:GetName())
-    else
-        ClearOverrideBindings(backIn)
-    end
-    UpdateHint()
-end
-backIn:RegisterEvent("PLAYER_REGEN_DISABLED")
-backIn:SetScript("OnEvent", function() ArmUp(false) end)
+
 
 -- ---------------------------------------------------------------------------
 -- Y: Equipment Manager, from anywhere on the Character window's right side
@@ -491,7 +535,6 @@ local function Dock()
 end
 
 local function Undock()
-    ArmUp(false)
     focus:Hide()
     panel:Hide()
     ns.HideTooltip()
@@ -517,20 +560,14 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
     if PopupOpen() and focus:IsShown() then Release() end
     -- Blizzard's cursor on its (covered) New Set button, where you can't see
     -- it (after the popup closes, say): the list takes the gamepad on our New
-    -- Set card instead. Not when you've just left the list with the cursor
-    -- there: then Up (armed below) is the way back in, until the cursor
-    -- moves off.
+    -- Set button instead. Not when you've just left the list (B, Left) with
+    -- the cursor there, until it moves off: your next press moves it.
     local read, onNewSet = pcall(NewSetHasCursor)
     onNewSet = read and onNewSet or false
     if not onNewSet then leftOnNewSet = false end
-    if panel:IsShown() and not focus:IsShown() and list:HasItems() and not PopupOpen() then
-        if onNewSet and not leftOnNewSet and list.newItem and Focus(list.newItem) then
-            ArmUp(false)
-        else
-            ArmUp(onNewSet)
-        end
-    else
-        ArmUp(false)
+    if panel:IsShown() and not focus:IsShown() and list:HasItems() and not PopupOpen()
+        and onNewSet and not leftOnNewSet and list.newItem then
+        Focus(list.newItem)
     end
     local read, mode = pcall(WantedShortcut)
     SetShortcut(read and mode or nil)

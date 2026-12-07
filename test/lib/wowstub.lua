@@ -384,3 +384,4 @@ function GetMacroIcons() end
 function GetMacroItemIcons() end
 
 function UnitSex() return 2 end
+function Widget:SetHitRectInsets(l, r, t, b) self.hitInsets = { l, r, t, b } end

@@ -314,7 +314,11 @@ expect("side panel: down to Farm", Focus(DL), "Farm")
 expect("side panel: B says Back", Legend(DL):find("Back", 1, true) ~= nil, true)
 Press("PADDDOWN")
 expect("side panel: Down past the last set: our New Set card", DL.nav.index == DL.newItem and DL.newRow:IsShown(), true)
+expect("side panel: our New Set sits where Blizzard's is", DL.newRow.point[1] == "BOTTOM" and DL.newRow.point[5] == 50, true)
+expect("side panel: the mouse goes through below the line", D.hitInsets and D.hitInsets[4], 105)
 expect("side panel: its footer", Legend(DL), "A New Set      B Back")
+expect("side panel: the New Set card lit, the set's light off", DL.newRow.focused
+  and not DL.rows[DL.selected].selectedArt:IsShown(), true)
 expect("side panel: A on it goes to the secure New Set button", OVERRIDES.PAD1.button, "EquipmentManagerForGamepadNewSet")
 local newSetClicked
 PaperDollFrame.EquipmentManagerPane.NewSet:SetScript("OnClick", function() newSetClicked = true end)
@@ -322,6 +326,8 @@ Press("PAD1")
 expect("side panel: which clicks Blizzard's New Set", newSetClicked, true)
 Press("PADDUP")
 expect("side panel: Up from New Set goes to the last set", Focus(DL), "Farm")
+expect("side panel: back on the set, it's lit again", DL.rows[DL.selected].selectedArt:IsShown()
+  and not DL.newRow.focused, true)
 Press("PADDDOWN")
 Press("PADDDOWN")
 expect("side panel: Down past New Set hands the gamepad back", DF:IsShown() == false and OVERRIDES.PADDDOWN == nil, true)
@@ -330,15 +336,31 @@ expect("side panel: Up isn't ours while Blizzard's cursor is elsewhere", OVERRID
 SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
 Frame()
 expect("side panel: Blizzard's cursor onto its covered New Set: ours takes over", DF:IsShown() and DL.nav.index == DL.newItem, true)
+-- While it's there, Down from New Set and Up from the first set wrap.
 Press("PADDDOWN")
-Frame()
-expect("side panel: handed back with the cursor still there: no bounce", DF:IsShown(), false)
-expect("side panel: on New Set, Up is ours", OVERRIDES.PADDUP ~= nil, true)
-expect("side panel: the hint says Up goes back", NS.dockedHint:IsShown() and NS.dockedHint:GetText(), "Up Back to Your Sets")
+expect("side panel: cursor hidden: Down from New Set wraps to the first set", DF:IsShown() and DL.nav.index, 1)
 Press("PADDUP")
-expect("side panel: Up from New Set comes back to the last set", DF:IsShown() and Focus(DL), "Farm")
-expect("side panel: our D-pad again, not the Up shortcut", OVERRIDES.PADDUP.owner == EquipmentManagerForGamepadDockedFocus or OVERRIDES.PADDUP.owner ~= EquipmentManagerForGamepadDockedBackIn, true)
+expect("side panel: cursor hidden: Up from the first set wraps to New Set", DF:IsShown() and DL.nav.index == DL.newItem, true)
+-- Left (or B) leaves, and the list doesn't grab it straight back.
+Press("PADDLEFT")
+Frame()
+expect("side panel: Left leaves with the cursor there: no bounce", DF:IsShown(), false)
+expect("side panel: no Up shortcut", OVERRIDES.PADDUP, nil)
+-- Blizzard's cursor moves off, then back onto the covered New Set: ours again.
 SMARTNAV_BUTTON = nil
+Frame()
+SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
+Frame()
+expect("side panel: cursor back on the covered New Set: ours again", DF:IsShown() and DL.nav.index == DL.newItem, true)
+Press("PADDUP")
+expect("side panel: Up from New Set goes to the last set", Focus(DL), "Farm")
+-- Cursor elsewhere: Up from the first set hands the gamepad back.
+SMARTNAV_BUTTON = nil
+for _ = 1, 5 do if DL.nav.index ~= 1 then Press("PADDUP") end end
+Press("PADDUP")
+Frame()
+expect("side panel: Up from the first set leaves (cursor visible elsewhere)", DF:IsShown() == false and OVERRIDES.PADDUP == nil, true)
+NS.DockedToggle()
 Press("PADDLEFT")
 expect("side panel: Left from a card hands the gamepad back", DF:IsShown(), false)
 expect("side panel: our D-pad bindings gone", OVERRIDES.PADDUP == nil and OVERRIDES.PAD1 == nil, true)
