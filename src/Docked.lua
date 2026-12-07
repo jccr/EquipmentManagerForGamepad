@@ -39,8 +39,10 @@ local Kit = ns.GamepadKit
 local HINT_GLYPH_SIZE = 22
 -- Blizzard's tab (PaperDollFrame.xml, EquipmentManagerPane, 233x404 in
 -- game): the panel fills it, over New Set (34 tall at 50 above the bottom).
--- The pane's border is about 4 wide; the list sits inside.
-local BOTTOM_CLEARANCE = 0
+-- The pane's border is about 4 wide; the list sits inside. The bottom stops
+-- 4 short of the pane's: flush, it covered the top of the Character
+-- window's bottom border (seen in game, 2026-12-07).
+local BOTTOM_CLEARANCE = 4
 local HINT_HEIGHT = 26
 local INSET = 4
 local LIST_TOP = 16

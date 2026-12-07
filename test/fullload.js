@@ -291,7 +291,7 @@ CHARACTER_TAB_OPEN = true
 Frame()
 expect("side panel: shown with the tab", D:IsShown(), true)
 expect("side panel: a dialog over the whole tab, New Set included", D:GetFrameStrata() == "DIALOG"
-  and D.point[2] == PaperDollFrame.EquipmentManagerPane and D.point[3] == "BOTTOMRIGHT" and D.point[5] == 0, true)
+  and D.point[2] == PaperDollFrame.EquipmentManagerPane and D.point[3] == "BOTTOMRIGHT" and D.point[5] == 4, true)
 expect("side panel: the legend in place of the window's own footer", NS.dockedList.nav.legend.point[1] == "TOPLEFT"
   and NS.dockedList.nav.legend.point[2] == CharacterFrame and NS.dockedList.nav.legend.point[3] == "BOTTOMLEFT", true)
 expect("side panel: the separate window gives way", W:IsShown(), false)
