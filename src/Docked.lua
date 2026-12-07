@@ -7,8 +7,10 @@ local _, ns = ...
 -- ScrollBox measured 0x352 in game, 2026-12-05: gamepad mode re-anchors it
 -- with one point and a height, PaperDollEquipmentManagerPaneMixin:
 -- InitializeGamepad). This covers that empty list with ours, from the moment
--- the tab opens until it closes. It stops above Blizzard's New Set button,
--- which keeps working as the game's own.
+-- the tab opens until it closes. It covers Blizzard's New Set button too:
+-- our list ends with its own New Set card (which presses Blizzard's), and
+-- the list gets the room. Blizzard's cursor can still land on the covered
+-- button; when it does, the list takes the gamepad, on that card.
 --
 -- Why DIALOG strata: a panel over the tab in the Character window's strata
 -- (MEDIUM) drew nothing but the chevron (TOOLTIP strata), even at a level
@@ -35,9 +37,9 @@ local Kit = ns.GamepadKit
 local HINT_HEIGHT = 26
 local HINT_GLYPH_SIZE = 22
 -- Blizzard's tab (PaperDollFrame.xml, EquipmentManagerPane, 233x404 in
--- game): New Set is 34 tall at 50 above the bottom, so the panel ends 88
--- above the bottom. The pane's border is about 4 wide; the list sits inside.
-local NEW_SET_CLEARANCE = 88
+-- game): the panel fills it, over New Set (34 tall at 50 above the bottom).
+-- The pane's border is about 4 wide; the list sits inside.
+local BOTTOM_CLEARANCE = 0
 local INSET = 4
 local LIST_TOP = 16
 local LIST_WIDTH = 225
@@ -454,7 +456,7 @@ local function Dock()
     local pane = Pane()
     panel:ClearAllPoints()
     panel:SetPoint("TOPLEFT", pane, "TOPLEFT")
-    panel:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, NEW_SET_CLEARANCE)
+    panel:SetPoint("BOTTOMRIGHT", pane, "BOTTOMRIGHT", 0, BOTTOM_CLEARANCE)
     -- The legend takes the place of the Character window's own footer, at
     -- its bottom left, and covers it: Blizzard's footer ("A Select") stays
     -- up while the list has the gamepad (seen in game, 2026-12-06). Its
@@ -486,6 +488,7 @@ local function Undock()
     ns.HideTooltip()
 end
 
+local cursorOnNewSet = false
 local watcher = CreateFrame("Frame")
 local sinceCheck = 0
 watcher:SetScript("OnUpdate", function(_, elapsed)
@@ -504,9 +507,20 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
         Undock()
     end
     if PopupOpen() and focus:IsShown() then Release() end
+    -- Blizzard's cursor arriving on its (covered) New Set button: the list
+    -- takes the gamepad on our New Set card instead. Only on arrival: when
+    -- the list hands the gamepad back with the cursor still there, Up (armed
+    -- below) is the way back in, so it doesn't bounce straight back.
+    local read, onNewSet = pcall(NewSetHasCursor)
+    onNewSet = read and onNewSet or false
+    local arrived = onNewSet and not cursorOnNewSet
+    cursorOnNewSet = onNewSet
     if panel:IsShown() and not focus:IsShown() and list:HasItems() and not PopupOpen() then
-        local read, onNewSet = pcall(NewSetHasCursor)
-        ArmUp(read and onNewSet)
+        if arrived and list.newItem and Focus(list.newItem) then
+            ArmUp(false)
+        else
+            ArmUp(onNewSet)
+        end
     else
         ArmUp(false)
     end

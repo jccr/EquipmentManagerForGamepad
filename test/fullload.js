@@ -290,8 +290,8 @@ NS.ShowWindow()
 CHARACTER_TAB_OPEN = true
 Frame()
 expect("side panel: shown with the tab", D:IsShown(), true)
-expect("side panel: a dialog on the tab, ending above New Set", D:GetFrameStrata() == "DIALOG"
-  and D.point[2] == PaperDollFrame.EquipmentManagerPane and D.point[3] == "BOTTOMRIGHT" and D.point[5] == 88, true)
+expect("side panel: a dialog over the whole tab, New Set included", D:GetFrameStrata() == "DIALOG"
+  and D.point[2] == PaperDollFrame.EquipmentManagerPane and D.point[3] == "BOTTOMRIGHT" and D.point[5] == 0, true)
 expect("side panel: the legend in place of the window's own footer", NS.dockedList.nav.legend.point[1] == "TOPLEFT"
   and NS.dockedList.nav.legend.point[2] == CharacterFrame and NS.dockedList.nav.legend.point[3] == "BOTTOMLEFT", true)
 expect("side panel: the separate window gives way", W:IsShown(), false)
@@ -329,6 +329,10 @@ Frame()
 expect("side panel: Up isn't ours while Blizzard's cursor is elsewhere", OVERRIDES.PADDUP, nil)
 SMARTNAV_BUTTON = PaperDollFrame.EquipmentManagerPane.NewSet
 Frame()
+expect("side panel: Blizzard's cursor onto its covered New Set: ours takes over", DF:IsShown() and DL.nav.index == DL.newItem, true)
+Press("PADDDOWN")
+Frame()
+expect("side panel: handed back with the cursor still there: no bounce", DF:IsShown(), false)
 expect("side panel: on New Set, Up is ours", OVERRIDES.PADDUP ~= nil, true)
 expect("side panel: the hint says Up goes back", NS.dockedHint:IsShown() and NS.dockedHint:GetText(), "Up Back to Your Sets")
 Press("PADDUP")
