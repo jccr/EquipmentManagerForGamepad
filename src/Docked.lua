@@ -255,6 +255,126 @@ end
 backIn:RegisterEvent("PLAYER_REGEN_DISABLED")
 backIn:SetScript("OnEvent", function() ArmUp(false) end)
 
+-- ---------------------------------------------------------------------------
+-- Y: Equipment Manager, from anywhere on the Character window's right side
+-- ---------------------------------------------------------------------------
+-- While Blizzard's cursor is on the right side (Stats, Titles or the
+-- Equipment Manager tab) and the list doesn't have the gamepad, Y is ours,
+-- shown as a prompt under that side. Blizzard's right side prompts only A and
+-- B (PaperDollEquipmentManagerPaneMixin:CreateGamepadPromptedBindings), so Y
+-- is free there.
+--   - On another tab, Y clicks Blizzard's Equipment Manager tab button
+--     through an override binding: the game presses it as for a key, so
+--     Blizzard's own OnClick runs untainted. Addon code calling it would
+--     taint the sidebar and its gamepad layer. The tab opening then docks
+--     the list, which takes the gamepad.
+--   - On the Equipment Manager tab, Y gives the list the gamepad.
+-- Everything else is read only: where Blizzard's focus is
+-- (CharacterFrame.currentFrameFocus, its right footer) and which frame
+-- SmartNavigation drives (a menu opened from A takes it over).
+local FRAME_FOCUS_RIGHT = 2
+local EQUIPMENT_TAB = "PaperDollSidebarTab2"
+local SHORTCUT_GLYPH_SIZE = 34
+local SHORTCUT_LABEL = "Equipment Manager"
+
+local shortcut = CreateFrame("Button", "EquipmentManagerForGamepadShortcut", UIParent)
+shortcut:SetFrameStrata("DIALOG")
+shortcut:SetHeight(44)
+shortcut:Hide()
+local shortcutBg = shortcut:CreateTexture(nil, "BACKGROUND")
+shortcutBg:SetAllPoints()
+local shortcutBorder = shortcut:CreateTexture(nil, "BORDER")
+shortcutBorder:SetAllPoints()
+if Kit.AtlasExists("gamepad-footer-slot-bg") then
+    shortcutBg:SetAtlas("gamepad-footer-slot-bg")
+    shortcutBorder:SetAtlas("gamepad-footer-slot-frameneutral")
+else
+    shortcutBg:SetColorTexture(0, 0, 0, 0.8)
+end
+local shortcutText = shortcut:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+shortcutText:SetPoint("CENTER")
+-- nil (not ours), "tab" (open the tab) or "focus" (into the list).
+local shortcutMode, SetShortcut
+shortcut:SetScript("OnClick", function()
+    if Focus() then SetShortcut(nil) end
+end)
+ns.shortcutHint = shortcut
+
+-- Whether Blizzard's cursor sits over the right side. Blizzard only switches
+-- its focus (and footer) to the right when the cursor leaves an equipment
+-- slot rightward (CharacterFrameMixin:SwapToRightSide); from the button at
+-- the top of the left side the cursor reaches the stats with the focus still
+-- "left" (seen in game, 2026-12-06), so where the cursor is counts too.
+local function CursorOverRight(nav)
+    local host = rawget(_G, "CharacterFrameRightPaneHost")
+    if not (nav and nav.GetCurrentButton and host) then return false end
+    local ok, button = pcall(nav.GetCurrentButton, nav)
+    button = ok and ns.Readable(button) or nil
+    if not (button and button.GetCenter) then return false end
+    local x = button:GetCenter()
+    local left, right = host:GetLeft(), host:GetRight()
+    return x ~= nil and left ~= nil and right ~= nil and x >= left and x <= right
+end
+
+local function RightSideHasCursor()
+    local frame = rawget(_G, "CharacterFrame")
+    local paperDoll = rawget(_G, "PaperDollFrame")
+    if not (frame and paperDoll and frame:IsShown() and paperDoll:IsVisible()) then return false end
+    local nav = rawget(_G, "SmartNavigation")
+    local footer = frame.rightFooter
+    local legend = footer and footer.inputLegend
+    local rightFocus = ns.Readable(frame.currentFrameFocus) == FRAME_FOCUS_RIGHT
+        and not (legend and not legend:IsShown())
+    if not (rightFocus or CursorOverRight(nav)) then return false end
+    if nav and nav.GetActiveFrame then
+        local ok, active = pcall(nav.GetActiveFrame, nav)
+        if ok and active ~= nil and ns.Readable(active) ~= frame then return false end
+    end
+    return true
+end
+
+local function WantedShortcut()
+    if InCombatLockdown() or not ns.DB().dockInCharacter or not GamepadUIOn() then return nil end
+    if focus:IsShown() or not RightSideHasCursor() then return nil end
+    local popup = rawget(_G, "GearManagerPopupFrame")
+    if popup and popup:IsShown() then return nil end
+    if panel:IsShown() then
+        return list.count > 0 and "focus" or nil
+    end
+    local pane, tab = Pane(), rawget(_G, EQUIPMENT_TAB)
+    if pane and pane:IsVisible() then return nil end
+    if not (tab and tab:IsVisible() and tab:IsEnabled()) then return nil end
+    return "tab"
+end
+
+-- Override bindings can't change in combat; entering combat drops it.
+SetShortcut = function(mode)
+    if mode == shortcutMode or InCombatLockdown() then return end
+    shortcutMode = mode
+    ClearOverrideBindings(shortcut)
+    if mode == "tab" then
+        SetOverrideBindingClick(shortcut, true, "PAD4", EQUIPMENT_TAB, "LeftButton")
+    elseif mode == "focus" then
+        SetOverrideBindingClick(shortcut, true, "PAD4", shortcut:GetName(), "LeftButton")
+    end
+    if mode then
+        shortcutText:SetText(Kit.Prompt("PAD4", SHORTCUT_LABEL, SHORTCUT_GLYPH_SIZE, "Y"))
+        shortcut:SetWidth(math.max(160, (shortcutText:GetStringWidth() or 0) + 40))
+        local host = rawget(_G, "CharacterFrameRightPaneHost") or Pane()
+        shortcut:ClearAllPoints()
+        shortcut:SetPoint("TOP", host, "BOTTOM", 0, -10)
+        shortcut:Show()
+    else
+        shortcut:Hide()
+    end
+end
+shortcut:RegisterEvent("PLAYER_REGEN_DISABLED")
+shortcut:SetScript("OnEvent", function()
+    shortcutMode = nil
+    ClearOverrideBindings(shortcut)
+    shortcut:Hide()
+end)
+
 local function ShouldDock()
     if not ns.DB().dockInCharacter then return false end
     local pane = Pane()
@@ -311,6 +431,8 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
     else
         ArmUp(false)
     end
+    local read, mode = pcall(WantedShortcut)
+    SetShortcut(read and mode or nil)
 end)
 
 -- ---------------------------------------------------------------------------

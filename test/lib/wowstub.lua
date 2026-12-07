@@ -254,6 +254,10 @@ PaperDollFrame = CreateFrame("Frame", "PaperDollFrame")
 PaperDollFrame.EquipmentManagerPane = CreateFrame("Frame")
 PaperDollFrame.EquipmentManagerPane.ScrollBox = CreateFrame("Frame")
 function PaperDollFrame.EquipmentManagerPane:IsVisible() return CHARACTER_TAB_OPEN == true end
+-- The right side's tab buttons and host; Blizzard's tab opens the pane.
+CharacterFrameRightPaneHost = CreateFrame("Frame", "CharacterFrameRightPaneHost")
+PaperDollSidebarTab2 = CreateFrame("Button", "PaperDollSidebarTab2")
+PaperDollSidebarTab2:SetScript("OnClick", function() CHARACTER_TAB_OPEN = true end)
 
 -- One frame of OnUpdate scripts, `elapsed` seconds long.
 function Frame(elapsed)

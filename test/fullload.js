@@ -400,6 +400,43 @@ EquipmentManagerForGamepadToggle:Click()
 expect("other tab: the key opens the window", W:IsShown(), true)
 W:Hide()
 
+-- Y: Equipment Manager from another tab, while Blizzard's cursor is on the right side.
+local S = EquipmentManagerForGamepadShortcut
+expect("shortcut: not while the left side has the cursor", S:IsShown(), false)
+CharacterFrame.currentFrameFocus = 2
+Frame()
+expect("shortcut: shown under the right side", S:IsShown(), true)
+expect("shortcut: says Equipment Manager", S.regions ~= nil and NS.shortcutHint == S, true)
+expect("shortcut: Y clicks Blizzard's tab", OVERRIDES.PAD4 and OVERRIDES.PAD4.button, "PaperDollSidebarTab2")
+Press("PAD4")
+Frame()
+expect("shortcut: the tab opens and the list takes the gamepad", D:IsShown() and DF:IsShown(), true)
+expect("shortcut: hidden while the list has it", S:IsShown(), false)
+expect("shortcut: Y is the list's Save again", OVERRIDES.PAD4.owner ~= S, true)
+Press("PAD2")
+Frame()
+expect("shortcut: after Back, Y comes back into the list", OVERRIDES.PAD4 and OVERRIDES.PAD4.button, "EquipmentManagerForGamepadShortcut")
+Press("PAD4")
+expect("shortcut: into the list", DF:IsShown(), true)
+expect("shortcut: gone at once", S:IsShown(), false)
+CHARACTER_TAB_OPEN = false
+CharacterFrame.currentFrameFocus = 1
+Frame()
+expect("shortcut: left side, not ours", S:IsShown() or OVERRIDES.PAD4 ~= nil, false)
+-- Blizzard's focus still "left", but its cursor on the stats.
+local stat = CreateFrame("Button")
+function stat:GetCenter() return 500, 300 end
+function CharacterFrameRightPaneHost:GetLeft() return 400 end
+function CharacterFrameRightPaneHost:GetRight() return 633 end
+SMARTNAV_BUTTON = stat
+Frame()
+expect("shortcut: cursor on the stats counts as the right side", OVERRIDES.PAD4 and OVERRIDES.PAD4.button, "PaperDollSidebarTab2")
+function stat:GetCenter() return 100, 300 end
+Frame()
+expect("shortcut: cursor back on the left", OVERRIDES.PAD4, nil)
+SMARTNAV_BUTTON = nil
+CharacterFrame.currentFrameFocus = nil
+
 -- Only with the gamepad UI, and only when the option is on.
 CHARACTER_TAB_OPEN, GAMEPAD_UI = true, false
 Frame()
