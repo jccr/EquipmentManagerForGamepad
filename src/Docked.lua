@@ -7,13 +7,12 @@ local _, ns = ...
 -- ScrollBox measured 0x352 in game, 2026-12-05: gamepad mode re-anchors it
 -- with one point and a height, PaperDollEquipmentManagerPaneMixin:
 -- InitializeGamepad). This covers that empty list with ours, from the moment
--- the tab opens until it closes. It covers Blizzard's New Set button too,
--- with our own New Set button drawn in its place (its art, the separator
--- line above it from the keyboard layout), the last item of our list: A
--- on it presses Blizzard's. Blizzard's cursor can still land on the covered
--- button (its chevron, which we can't hide, then points at ours); when it
--- does, the list takes the gamepad, on our button. The mouse goes through
--- that strip to Blizzard's button underneath.
+-- the tab opens until it closes. It covers Blizzard's New Set button too
+-- (and the gamepad cursor's chevron on it: our DIALOG panel draws over it,
+-- seen in game 2026-12-07): our list ends with its own New Set card, which
+-- presses Blizzard's, right after the sets. Blizzard's cursor can still
+-- land on the covered button; when it does, the list takes the gamepad, on
+-- that card.
 --
 -- Why DIALOG strata: a panel over the tab in the Character window's strata
 -- (MEDIUM) drew nothing but the chevron (TOOLTIP strata), even at a level
@@ -39,12 +38,10 @@ local _, ns = ...
 local Kit = ns.GamepadKit
 local HINT_GLYPH_SIZE = 22
 -- Blizzard's tab (PaperDollFrame.xml, EquipmentManagerPane, 233x404 in
--- game): the panel fills it. New Set is 180x34 at 50 above the bottom; its
--- list ends 105 above the bottom, where the separator line hangs. The
--- pane's border is about 4 wide; the list sits inside.
+-- game): the panel fills it, over New Set (34 tall at 50 above the bottom).
+-- The pane's border is about 4 wide; the list sits inside.
 local BOTTOM_CLEARANCE = 0
-local NEW_SET_WIDTH, NEW_SET_HEIGHT, NEW_SET_Y = 180, 34, 50
-local LIST_BOTTOM = 105
+local HINT_HEIGHT = 26
 local INSET = 4
 local LIST_TOP = 16
 local LIST_WIDTH = 225
@@ -178,52 +175,6 @@ local newSet = CreateFrame("Button", "EquipmentManagerForGamepadNewSet", UIParen
 newSet:RegisterForClicks("AnyDown")
 newSet:SetAttribute("type", "click")
 
--- Our New Set button, where Blizzard's is and drawn like it
--- (PaperDollTertiaryButtonTemplate: the tertiary button art, the plus 13 in,
--- green New Set 35 in); lit with the art's hover state while focused. It
--- takes no mouse: clicks go through to Blizzard's button underneath.
-local newSetCard = CreateFrame("Frame", nil, panel)
-newSetCard:SetSize(NEW_SET_WIDTH, NEW_SET_HEIGHT)
-newSetCard:SetPoint("BOTTOM", panel, "BOTTOM", 0, NEW_SET_Y)
-newSetCard:EnableMouse(false)
-local newSetState = newSetCard:CreateTexture(nil, "BACKGROUND")
-newSetState:SetAllPoints()
-local function NewSetArt(state)
-    local atlas = "common-button-tertiary-" .. state
-    if Kit.AtlasExists(atlas) then newSetState:SetAtlas(atlas) else newSetState:SetColorTexture(1, 1, 1, state == "hover" and 0.12 or 0.05) end
-end
-NewSetArt("normal")
-local newSetIcon = newSetCard:CreateTexture(nil, "ARTWORK")
-newSetIcon:SetPoint("LEFT", 13, 0)
-if Kit.AtlasExists("UI-Character-Info-Icon-Add") then
-    newSetIcon:SetAtlas("UI-Character-Info-Icon-Add", true)
-else
-    newSetIcon:SetSize(16, 16)
-    newSetIcon:SetTexture("Interface/PaperDollInfoFrame/Character-Plus")
-end
-local newSetText = newSetCard:CreateFontString(nil, "ARTWORK", "GameFontGreen")
-newSetText:SetSize(80, NEW_SET_HEIGHT)
-newSetText:SetJustifyH("LEFT")
-newSetText:SetPoint("LEFT", 35, 0)
-newSetText:SetText(ns.GameString("PAPERDOLL_NEWEQUIPMENTSET", "New Set"))
-function newSetCard:SetFocused(on)
-    self.focused = on
-    NewSetArt(on and "hover" or "normal")
-end
-newSetCard.text = newSetText
--- The line between the list and New Set (the keyboard layout's
--- UI-Character-Info-ScrollLine under its list).
-local separator = panel:CreateTexture(nil, "ARTWORK")
-separator:SetPoint("TOP", panel, "BOTTOM", 0, LIST_BOTTOM)
-if Kit.AtlasExists("UI-Character-Info-ScrollLine") then
-    separator:SetAtlas("UI-Character-Info-ScrollLine", true)
-else
-    separator:SetSize(200, 2)
-    separator:SetColorTexture(1, 1, 1, 0.15)
-end
--- The mouse passes through the strip below the line to Blizzard's button.
-panel:SetHitRectInsets(0, 0, 0, LIST_BOTTOM)
-
 local NewSetHasCursor
 -- Up from the first set, Down from New Set: hand the gamepad back, unless
 -- Blizzard's cursor is on its covered New Set (false: the list wraps).
@@ -251,7 +202,6 @@ list = ns.CreateSetList({
     -- Clicking a set gives the list the gamepad, on that set.
     onRowClick = function(index) Focus(index) end,
     newSetButton = newSet:GetName(),
-    newSetCard = newSetCard,
     -- X: close the Character window, then bind (see closeAndBind).
     keyTargets = function()
         if not (list and list.canBind and CloseButton()) then return nil end
@@ -291,9 +241,9 @@ end)
 if list.nav.glow then list.nav.glow:SetAlpha(0) end
 list.scroll:SetPoint("TOP", panel, "TOP", 0, -LIST_TOP)
 
--- The cards scroll when they don't all fit above the separator line.
+-- The cards scroll when they don't all fit above the hint.
 local function Layout()
-    local room = panel:GetHeight() - LIST_TOP - LIST_BOTTOM - 4
+    local room = panel:GetHeight() - LIST_TOP - HINT_HEIGHT
     list.scroll:SetHeight(math.max(ns.ROW_PITCH, math.min(list:Height(), room)))
     list:UpdateScroll()
 end

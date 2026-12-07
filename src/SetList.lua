@@ -49,11 +49,8 @@ local _, ns = ...
 --                             --   (else it wraps to the first, or Close)
 --     onEquipped = function(set),
 --     onBind = function(set), -- the host opens the prompt (see ns.BindSet)
---     newSetButton = "Name",  -- optional, with newSetCard: a New Set item
---     newSetCard = frame,     --   after the sets: the host's frame (placed
---                             --   by the host, outside the scrolling list;
---                             --   card:SetFocused(on) lights it); A on it
---                             --   clicks the newSetButton (secure) button
+--     newSetButton = "Name",  -- optional: a "+ New Set" card after the sets;
+--                             --   A on it clicks this (secure) button
 -- })
 -- list:Populate(fresh) -> count   list:Refresh()   list:StartItem()   list:Height()
 -- list.nav, list.scroll, list.sets, list.selected
@@ -258,7 +255,7 @@ end
 function List:ShowSelection()
     local onNew = self.newRow ~= nil and self.nav ~= nil and self.nav.active and self.nav.index == self.newItem
     for i, row in ipairs(self.rows) do row.selectedArt:SetShown(not onNew and i == self.selected) end
-    if self.newRow and self.newRow.SetFocused then self.newRow:SetFocused(onNew and true or false) end
+    if self.newRow then self.newRow.selectedArt:SetShown(onNew and true or false) end
 end
 
 function List:CreateRow(index)
@@ -337,6 +334,46 @@ function List:CreateRow(index)
     self.rows[index] = row
 end
 
+-- The "+ New Set" card after the sets: a card like the sets' with Blizzard's
+-- New Set look (green name, its plus icon), lit like a selected set while
+-- the chevron is on it. A on it goes to the host's secure button; a mouse
+-- click just puts the chevron on it (a mouse click can't press Blizzard's
+-- button through ours without tainting it).
+function List:CreateNewRow()
+    local row = CreateFrame("Button", nil, self.content)
+    row:SetSize(ROW_WIDTH, ROW_HEIGHT)
+    local function Card(sublevel, atlas, r, g, b, a)
+        local texture = row:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+        texture:SetSize(CARD_WIDTH, CARD_HEIGHT)
+        texture:SetPoint("TOPLEFT", row, "TOPLEFT", CARD_LEFT, 0)
+        Art(texture, atlas, false, r, g, b, a)
+        return texture
+    end
+    Card(0, "UI-Character-Info-OutfitCard", 0.15, 0.15, 0.15, 0.7)
+    local hover = Card(1, "UI-Character-Info-OutfitCard-Hover", 1, 1, 1, 0.1)
+    hover:Hide()
+    row.selectedArt = Card(2, "UI-Character-Info-OutfitCard-Selected", 1, 0.82, 0, 0.25)
+    row.selectedArt:Hide()
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetPoint("CENTER", row, "LEFT", 22, 0)
+    if not Art(row.icon, "UI-Character-Info-Icon-Add", true) then
+        row.icon:SetSize(30, 30)
+        row.icon:SetTexture("Interface/PaperDollInfoFrame/Character-Plus")
+    end
+    row.text = row:CreateFontString(nil, "ARTWORK", "GameFontGreen")
+    row.text:SetSize(98, 38)
+    row.text:SetJustifyH("LEFT")
+    row.text:SetPoint("LEFT", row, "LEFT", 55, 0)
+    row.text:SetText(NEW_LABEL)
+    row:SetScript("OnEnter", function() hover:Show() end)
+    row:SetScript("OnLeave", function() hover:Hide() end)
+    row:SetScript("OnClick", function()
+        if self.opts.onRowClick then self.opts.onRowClick(self.newItem) end
+    end)
+    row:Hide()
+    self.newRow = row
+end
+
 -- Up/Down through the cards, wrapping through Close when there is one.
 -- (onDownFromLast catches Down on the last card before this applies.)
 function List:SetNeighbors(count)
@@ -400,7 +437,16 @@ function List:Populate(fresh)
         end
     end
     self.empty:SetShown(count == 0)
-    self.content:SetHeight(math.max(1, count * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
+    -- The New Set card goes after the cards, or under the empty-list text.
+    local top, rows = 0, count
+    if self.newRow then
+        if count == 0 then top = self:EmptyHeight() + ROW_GAP end
+        self.newRow:ClearAllPoints()
+        self.newRow:SetPoint("TOPLEFT", self.content, "TOPLEFT", self.cardsLeft, -(top + count * ns.ROW_PITCH))
+        self.newRow:Show()
+        rows = count + 1
+    end
+    self.content:SetHeight(math.max(1, top + rows * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
     self.count = count
     self.canBind = ns.CanBindToGamepadBar()
     self:SetNeighbors(count)
@@ -417,7 +463,7 @@ end
 
 -- The height the list needs: the cards, or the empty-list text.
 function List:Height()
-    if self.count == 0 then return self:EmptyHeight() end
+    if self.count == 0 and not self.newRow then return self:EmptyHeight() end
     return self.content:GetHeight()
 end
 
@@ -479,8 +525,9 @@ function ns.CreateSetList(opts)
     list.empty:SetText(opts.emptyText or "")
     list.empty:Hide()
 
+    list.cardsLeft = math.max(0, math.floor((width - ns.CARD_SPAN) / 2))
     for index = 1, MAX_SETS do list:CreateRow(index) end
-    list.newRow = opts.newSetButton and opts.newSetCard or nil
+    if opts.newSetButton then list:CreateNewRow() end
 
     local nav = Kit.CreateFocusNavigator(opts.navWindow, {
         onClose = opts.onClose,
@@ -506,7 +553,7 @@ function ns.CreateSetList(opts)
     if list.newRow then
         -- A goes straight to the host's secure button (see newSetButton).
         list.newItem = (opts.closeButton and CLOSE_ITEM or MAX_SETS) + 1
-        list.items[list.newItem] = { kind = "button", anchor = list.newRow, offset = 2, noScroll = true,
+        list.items[list.newItem] = { kind = "button", anchor = list.newRow, offset = 2,
             secureButton = opts.newSetButton, label = NEW_LABEL }
         nav:AddItem(list.items[list.newItem])
     end
