@@ -39,7 +39,7 @@ local HINT_GLYPH_SIZE = 22
 -- above the bottom. The pane's border is about 4 wide; the list sits inside.
 local NEW_SET_CLEARANCE = 88
 local INSET = 4
-local LIST_TOP = 8
+local LIST_TOP = 16
 local LIST_WIDTH = 225
 local EMPTY_TEXT = "No saved sets yet.\n\nSave the gear you're wearing with New Set below."
 
@@ -63,22 +63,53 @@ if not (Kit.AtlasExists(BACKGROUND_ATLAS) and background:SetAtlas(BACKGROUND_ATL
     background:SetColorTexture(0.03, 0.03, 0.03, 0.96)
 end
 
--- Blizzard places a menu's background 10 out and 3 up from the menu, and its
--- glow 18 out and 13 up (17 and 7 at the bottom right): relative to the
--- background that's 8 out and 10 up, 7 out and 4 down.
-local glow = panel:CreateTexture(nil, "BACKGROUND", nil, -8)
-glow:SetPoint("TOPLEFT", background, "TOPLEFT", -8, 10)
-glow:SetPoint("BOTTOMRIGHT", background, "BOTTOMRIGHT", 7, -4)
+-- Drawn the way Blizzard draws it (FrameGlowTemplate, FocusEffectTemplates
+-- .xml): a texture filling a frame, so the atlas's built-in nine-slice edges
+-- keep their shape; tinted with the player's Focus Glow Color and Opacity
+-- (Gamepad options). Blizzard draws it at half scale, 8 out and 10 up from
+-- the background (7 out and 4 down at the bottom right). That came out faint
+-- next to the Character window's own glow (2026-12-06), so additive copies
+-- over it make it brighter. Drawing it at full scale for thickness bent its
+-- corners into chamfers and pulled its line off the background's edge (seen
+-- in game, 2026-12-06): the half scale stays.
+local GLOW_SCALE = 0.5
+local GLOW_COLORS = { { 1, 0.9, 0.4 }, { 0, 0, 0 }, { 0.3, 0.5, 1 } }
+local glow = CreateFrame("Frame", "EquipmentManagerForGamepadDockedGlow", panel)
+glow:SetScale(GLOW_SCALE)
+glow:SetPoint("TOPLEFT", background, "TOPLEFT", -8 / GLOW_SCALE, 10 / GLOW_SCALE)
+glow:SetPoint("BOTTOMRIGHT", background, "BOTTOMRIGHT", 7 / GLOW_SCALE, -4 / GLOW_SCALE)
 local hasGlow = Kit.AtlasExists(GLOW_ATLAS)
-if hasGlow then glow:SetAtlas(GLOW_ATLAS) end
+local glowTextures = {}
+for sublevel, blend in ipairs({ "BLEND", "ADD", "ADD" }) do
+    local texture = glow:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+    texture:SetAllPoints()
+    if hasGlow then texture:SetAtlas(GLOW_ATLAS) end
+    texture:SetBlendMode(blend)
+    glowTextures[sublevel] = texture
+end
 glow:Hide()
+
+local function CVarNumber(name)
+    local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+    return get and tonumber(get(name))
+end
+
+local function ShowGlow()
+    if not hasGlow then return end
+    local color = GLOW_COLORS[CVarNumber("GamepadFocusStateColor") or 1]
+    if color then
+        for _, texture in ipairs(glowTextures) do texture:SetVertexColor(color[1], color[2], color[3]) end
+    end
+    glow:SetAlpha(CVarNumber("GamepadFocusStateOpacity") or 1)
+    glow:Show()
+end
 
 -- FocusNav runs on this layer: shown means the list has the gamepad, and
 -- the glow shows so you can see which side has the D-pad.
 local focus = CreateFrame("Frame", "EquipmentManagerForGamepadDockedFocus", panel)
 focus:SetAllPoints(panel)
 focus:Hide()
-focus:SetScript("OnShow", function() glow:SetShown(hasGlow) end)
+focus:SetScript("OnShow", ShowGlow)
 focus:SetScript("OnHide", function() glow:Hide() end)
 
 local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")

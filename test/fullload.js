@@ -299,7 +299,8 @@ expect("side panel: lists the sets", Rows(DL), "Raid,Farm*>")
 expect("side panel: the scroll frame is told its rows changed", (DL.scroll.childRectUpdates or 0) > 0, true)
 expect("side panel: takes the gamepad when the tab opens", DF:IsShown(), true)
 local function GlowShown()
-  for _, r in ipairs(D.regions or {}) do if r.atlas == "gamepad-menuproxy-focus-prototype" then return r:IsShown() end end
+  local g = _G.EquipmentManagerForGamepadDockedGlow
+  for _, r in ipairs(g.regions or {}) do if r.atlas == "gamepad-menuproxy-focus-prototype" then return g:IsShown() end end
 end
 expect("side panel: the menu glow shows while it has the gamepad", GlowShown(), true)
 expect("side panel: focus on the worn set", Focus(DL), "Farm")
