@@ -336,9 +336,9 @@ end
 
 -- The "+ New Set" card after the sets: a card like the sets' with Blizzard's
 -- New Set look (green name, its plus icon), lit like a selected set while
--- the chevron is on it. A on it goes to the host's secure button; a mouse
--- click just puts the chevron on it (a mouse click can't press Blizzard's
--- button through ours without tainting it).
+-- the chevron is on it. A on it goes to the host's secure button (the host
+-- may lay that button over the card for the mouse; else a mouse click just
+-- puts the chevron on it).
 function List:CreateNewRow()
     local row = CreateFrame("Button", nil, self.content)
     row:SetSize(ROW_WIDTH, ROW_HEIGHT)
@@ -352,6 +352,7 @@ function List:CreateNewRow()
     Card(0, "UI-Character-Info-OutfitCard", 0.15, 0.15, 0.15, 0.7)
     local hover = Card(1, "UI-Character-Info-OutfitCard-Hover", 1, 1, 1, 0.1)
     hover:Hide()
+    row.hoverArt = hover
     row.selectedArt = Card(2, "UI-Character-Info-OutfitCard-Selected", 1, 0.82, 0, 0.25)
     row.selectedArt:Hide()
     row.icon = row:CreateTexture(nil, "ARTWORK")

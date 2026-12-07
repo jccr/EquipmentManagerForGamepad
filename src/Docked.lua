@@ -515,14 +515,61 @@ local function UpdateChevronPatch()
     if ours and ours:GetFrameLevel() <= base + 3 then ours:SetFrameLevel(base + 5) end
     chevronPatch:Show()
 end
+-- The mouse on our New Set card: the secure New Set button (the one A
+-- clicks) is laid over the card, so a click runs Blizzard's New Set
+-- untainted. It's placed in screen coordinates, never anchored to the card:
+-- a protected frame anchored to ours would make our panel protected in
+-- combat. Placed only out of combat, cut to the list's visible area; taken
+-- off as combat starts (PLAYER_REGEN_DISABLED comes before the lockdown).
+newSet:SetFrameStrata("DIALOG")
+newSet:SetScript("OnEnter", function() if list.newRow then list.newRow.hoverArt:Show() end end)
+newSet:SetScript("OnLeave", function() if list.newRow then list.newRow.hoverArt:Hide() end end)
+local newSetPlaced = false
+local function TakeNewSetOff()
+    if not newSetPlaced or InCombatLockdown() then return end
+    newSetPlaced = false
+    newSet:ClearAllPoints()
+    if list.newRow then list.newRow.hoverArt:Hide() end
+end
+local function PlaceNewSet()
+    local card = list.newRow
+    if InCombatLockdown() then return end
+    if not (card and panel:IsShown() and card:IsVisible()) then
+        TakeNewSetOff()
+        return
+    end
+    local left, right, top, bottom = UIRect(card)
+    local sl, sr, st, sb = UIRect(list.scroll)
+    if left and sl then
+        left, right = math.max(left, sl), math.min(right, sr)
+        top, bottom = math.min(top, st), math.max(bottom, sb)
+    end
+    if not left or right <= left or top <= bottom then
+        TakeNewSetOff()
+        return
+    end
+    local scale = newSet:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    newSet:ClearAllPoints()
+    newSet:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left / scale, top / scale)
+    newSet:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", right / scale, bottom / scale)
+    newSet:SetFrameLevel(card:GetFrameLevel() + 5)
+    newSetPlaced = true
+end
+newSet:RegisterEvent("PLAYER_REGEN_DISABLED")
+newSet:SetScript("OnEvent", TakeNewSetOff)
+
 panel:SetScript("OnUpdate", function()
+    pcall(PlaceNewSet)
     local ok, err = pcall(UpdateChevronPatch)
     if not ok then
         ns.lastError = tostring(err)
         chevronPatch:Hide()
     end
 end)
-panel:HookScript("OnHide", function() chevronPatch:Hide() end)
+panel:HookScript("OnHide", function()
+    chevronPatch:Hide()
+    TakeNewSetOff()
+end)
 ns.dockedChevronPatch = chevronPatch
 ns.dockedBackground = background
 

@@ -323,6 +323,18 @@ local newSetClicked
 PaperDollFrame.EquipmentManagerPane.NewSet:SetScript("OnClick", function() newSetClicked = true end)
 Press("PAD1")
 expect("side panel: which clicks Blizzard's New Set", newSetClicked, true)
+-- The mouse: the secure button is laid over our card (screen coordinates,
+-- cut to the list), so a click on the card runs Blizzard's New Set.
+DL.newRow.rect = { left = 20, right = 214, top = 300, bottom = 256 }
+DL.scroll.rect = { left = 10, right = 230, top = 500, bottom = 280 }
+D.scripts.OnUpdate(D, 0.016)
+local nb = EquipmentManagerForGamepadNewSet
+expect("side panel: secure New Set laid over our card, cut to the list", nb.point and nb.point[1] == "BOTTOMRIGHT"
+  and nb.point[4] == 214 and nb.point[5] == 280, true)
+nb.scripts.OnEnter(nb)
+expect("side panel: hovering it lights our card", DL.newRow.hoverArt:IsShown(), true)
+nb.scripts.OnLeave(nb)
+DL.newRow.rect, DL.scroll.rect = nil, nil
 Press("PADDUP")
 expect("side panel: Up from New Set goes to the last set", Focus(DL), "Farm")
 expect("side panel: back on the set, it's lit again", DL.rows[DL.selected].selectedArt:IsShown()
