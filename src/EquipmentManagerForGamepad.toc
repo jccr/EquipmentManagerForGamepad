@@ -16,5 +16,6 @@ GearSets.lua
 SetList.lua
 Window.lua
 Docked.lua
+Popup.lua
 Settings.lua
 Events.lua

@@ -122,7 +122,9 @@ local upArmed = false
 
 -- Under the list while it doesn't have the gamepad: how to get back in.
 local function UpdateHint()
-    if not panel:IsShown() or focus:IsShown() or not Kit.IsGamepadActive() or (list and list.count == 0) then
+    local popup = rawget(_G, "GearManagerPopupFrame")
+    if not panel:IsShown() or focus:IsShown() or not Kit.IsGamepadActive() or (list and list.count == 0)
+        or (popup and popup:IsShown()) then
         hint:Hide()
         return
     end
@@ -221,9 +223,18 @@ local function Layout()
     list:UpdateScroll()
 end
 
+-- Blizzard's New Set / Edit popup (GearManagerPopupFrame) opens beside the
+-- Character window: the list stays on screen, but lets go of the gamepad
+-- while it's open.
+local function PopupOpen()
+    local popup = rawget(_G, "GearManagerPopupFrame")
+    return popup ~= nil and popup:IsShown()
+end
+
 -- Gives the list the gamepad (out of combat, with sets to choose from).
 Focus = function(startItem)
-    if InCombatLockdown() or not panel:IsShown() or not Kit.IsGamepadActive() or list.count == 0 then
+    if InCombatLockdown() or not panel:IsShown() or not Kit.IsGamepadActive() or list.count == 0
+        or PopupOpen() then
         return false
     end
     if not focus:IsShown() then
@@ -420,9 +431,7 @@ local function ShouldDock()
     if not ns.DB().dockInCharacter then return false end
     local pane = Pane()
     if not (pane ~= nil and pane:IsVisible() and GamepadUIOn()) then return false end
-    -- Blizzard's New Set / Edit popup has the gamepad while it's open: step aside.
-    local popup = rawget(_G, "GearManagerPopupFrame")
-    return not (popup and popup:IsShown())
+    return true
 end
 
 local function Dock()
@@ -478,7 +487,8 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
     elseif not want and panel:IsShown() then
         Undock()
     end
-    if panel:IsShown() and not focus:IsShown() and list.count > 0 then
+    if PopupOpen() and focus:IsShown() then Release() end
+    if panel:IsShown() and not focus:IsShown() and list.count > 0 and not PopupOpen() then
         local read, onNewSet = pcall(NewSetHasCursor)
         ArmUp(read and onNewSet)
     else

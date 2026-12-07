@@ -113,6 +113,8 @@ local function CreateChevron(window)
     return chevron
 end
 
+Kit.CreateChevron = CreateChevron
+
 -- Footer input legend, using Blizzard's footer slot art; labels are gold.
 local function CreateLegend(window)
     local legend = CreateFrame("Frame", nil, window)
@@ -133,6 +135,8 @@ local function CreateLegend(window)
     legend:Hide()
     return legend
 end
+
+Kit.CreateLegend = CreateLegend
 
 local function Prompt(key, label, fallback)
     return Kit.Prompt(key, label, LEGEND_GLYPH_SIZE, fallback)

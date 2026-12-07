@@ -426,14 +426,64 @@ expect("delete: the card is gone", Rows(DL):find(target, 1, true), nil)
 SETS = { { id = 31, name = "Raid" }, { id = 32, name = "Farm", equipped = true } }
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
 
--- Blizzard's New Set popup: the panel steps aside, then comes back.
+-- Blizzard's New Set popup: the list stays, but lets go of the gamepad.
+expect("popup: list has the gamepad before", DF:IsShown(), true)
 GearManagerPopupFrame = CreateFrame("Frame", "GearManagerPopupFrame")
+-- A 4-wide grid of 8 icons on screen (2 rows), Blizzard's selection on #2.
+local popupIcons = {}
+GearManagerPopupFrame.IconSelector = { ScrollBox = CreateFrame("Frame") }
+for i = 1, 8 do
+  local icon = CreateFrame("Button")
+  local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
+  function icon:GetCenter() return 100 + col * 40, 500 - row * 40 end
+  function icon:GetHeight() return 36 end
+  function icon:GetSelectionIndex() return i end
+  icon:SetScript("OnClick", function() PICKED = i end)
+  popupIcons[i] = icon
+end
+function GearManagerPopupFrame.IconSelector:EnumerateButtons() local i = 0 return function() i = i + 1 return popupIcons[i] end end
+function GearManagerPopupFrame.IconSelector:GetSelectedIndex() return 2 end
+GearManagerPopupFrame.BorderBox = { OkayButton = CreateFrame("Button"), CancelButton = CreateFrame("Button") }
+GearManagerPopupFrame.BorderBox.OkayButton:SetScript("OnClick", function() POPUP_OKAY = true GearManagerPopupFrame:Hide() end)
+GearManagerPopupFrame.BorderBox.CancelButton:SetScript("OnClick", function() POPUP_CANCEL = true end)
+function POPUP_CURSOR()
+  local point = NS.popupNav.chevron.point
+  for i, icon in ipairs(popupIcons) do if point and point[2] == icon then return i end end
+end
+function ns_popupLegendShown() return NS.popupNav.legend:IsShown() end
 GearManagerPopupFrame:Show()
 Frame()
-expect("popup: panel steps aside", D:IsShown(), false)
+expect("popup: the list stays on screen", D:IsShown(), true)
+expect("popup: the list lets go of the gamepad", DF:IsShown() or (OVERRIDES.PAD1 ~= nil and OVERRIDES.PAD1.owner == DF), false)
+EquipmentManagerForGamepadToggle:Click()
+expect("popup: the key can't take it back while it's open", DF:IsShown(), false)
+
+-- Its gamepad controls: the chevron on the icons on screen, A picks, Y creates, B cancels.
+expect("popup: our footer under it", ns_popupLegendShown(), true)
+expect("popup: A, Y and B go to the secure clickers", OVERRIDES.PAD1.button .. "," .. OVERRIDES.PAD4.button .. "," .. OVERRIDES.PAD2.button,
+  "EquipmentManagerForGamepadPopupPick,EquipmentManagerForGamepadPopupCreate,EquipmentManagerForGamepadPopupCancel")
+expect("popup: footer says Pick Icon, Create, Cancel", NS.popupNav.legend.text:GetText(), "A Pick Icon      Y Create      B Cancel")
+expect("popup: the chevron starts on Blizzard's selected icon", POPUP_CURSOR(), 2)
+Press("PADDRIGHT")
+expect("popup: Right moves to the next icon", POPUP_CURSOR(), 3)
+Press("PADDDOWN")
+expect("popup: Down moves a row down", POPUP_CURSOR(), 7)
+Press("PADDDOWN")
+expect("popup: Down from the last row on screen stays", POPUP_CURSOR(), 7)
+Press("PAD1")
+expect("popup: A clicks Blizzard's icon", PICKED, 7)
+Press("PAD4")
+expect("popup: Y clicks Blizzard's Okay", POPUP_OKAY, true)
+expect("popup: and it closes", GearManagerPopupFrame:IsShown(), false)
+Frame()
+expect("popup closed: our footer and bindings go", ns_popupLegendShown() or OVERRIDES.PAD4 ~= nil and OVERRIDES.PAD4.button == "EquipmentManagerForGamepadPopupCreate", false)
+GearManagerPopupFrame:Show()
+Frame()
+Press("PAD2")
+expect("popup: B clicks Blizzard's Cancel", POPUP_CANCEL, true)
 GearManagerPopupFrame:Hide()
 Frame()
-expect("popup closed: panel back", D:IsShown(), true)
+expect("popup closed: panel still there", D:IsShown(), true)
 
 -- Switching tabs or closing the Character window hides it.
 EquipmentManagerForGamepadToggle:Click()
