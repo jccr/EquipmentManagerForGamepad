@@ -362,11 +362,31 @@ SMARTNAV_BUTTON = nil
 GAMEPAD_BAR = true
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
 expect("side panel: X Bind with the gamepad bar", Legend(DL):find("Bind", 1, true) ~= nil, true)
+expect("side panel: X goes to the close-then-bind button", OVERRIDES.PAD3 and OVERRIDES.PAD3.button, "EquipmentManagerForGamepadCloseAndBind")
 Press("PAD3")
+expect("side panel: X closes the Character window", CharacterFrame:IsShown(), false)
 expect("side panel: prompt up, list released", EquipmentManagerForGamepadBindPrompt:IsShown() and not DF:IsShown(), true)
+Frame()
+expect("side panel: the panel goes with the window", D:IsShown(), false)
 Press("PAD3")
 expect("side panel: set placed", ACTIONS[107] and ACTIONS[107][2], "Farm")
-expect("side panel: focus back on the same set", DF:IsShown() and Focus(DL), "Farm")
+CharacterFrame:Show(); CHARACTER_TAB_OPEN = true
+Frame()
+expect("side panel: back with the window, on the same set", DF:IsShown() and Focus(DL), "Farm")
+-- The game reports no keys for the gamepad action buttons: Blizzard's layout.
+local savedActionBindings = {}
+for i = 1, 8 do savedActionBindings[i] = BINDINGS["GAMEPADACTIONBUTTON" .. i]; BINDINGS["GAMEPADACTIONBUTTON" .. i] = nil end
+Press("PAD3")
+local promptOwned = 0
+for _, key in ipairs({ "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD1", "PAD2", "PAD3", "PAD4" }) do
+  if OVERRIDES[key] and OVERRIDES[key].owner == EquipmentManagerForGamepadBindPrompt then promptOwned = promptOwned + 1 end
+end
+expect("bind prompt: no reported keys, still takes all 8 buttons", promptOwned, 8)
+Press("PAD2")
+expect("bind prompt: B on its own backs out", EquipmentManagerForGamepadBindPrompt:IsShown(), false)
+for i = 1, 8 do BINDINGS["GAMEPADACTIONBUTTON" .. i] = savedActionBindings[i] end
+CharacterFrame:Show(); CHARACTER_TAB_OPEN = true
+NextFrame(); Frame()
 
 -- Combat releases the gamepad; the panel stays for the mouse.
 local dockedNavEvents

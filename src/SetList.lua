@@ -415,6 +415,7 @@ function ns.CreateSetList(opts)
         -- Override bindings only: the list never captures the gamepad, so
         -- the sticks, triggers and shoulder buttons keep working.
         bindingsOnly = true,
+        keyTargets = opts.keyTargets,
         scrollFrame = scroll,
         content = content,
     })

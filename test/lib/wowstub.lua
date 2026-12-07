@@ -258,6 +258,9 @@ function PaperDollFrame.EquipmentManagerPane:IsVisible() return CHARACTER_TAB_OP
 CharacterFrameRightPaneHost = CreateFrame("Frame", "CharacterFrameRightPaneHost")
 PaperDollSidebarTab2 = CreateFrame("Button", "PaperDollSidebarTab2")
 PaperDollSidebarTab2:SetScript("OnClick", function() CHARACTER_TAB_OPEN = true end)
+-- Blizzard's close button closes the window (and so the tab).
+CharacterFrameCloseButton = CreateFrame("Button", "CharacterFrameCloseButton")
+CharacterFrameCloseButton:SetScript("OnClick", function() CharacterFrame:Hide(); CHARACTER_TAB_OPEN = false end)
 
 -- One frame of OnUpdate scripts, `elapsed` seconds long.
 function Frame(elapsed)
@@ -284,9 +287,20 @@ function Widget:GetDebugName() return self.name or "anonymous" end
 function Widget:Enable() self.disabled = false end
 function Widget:Disable() self.disabled = true end
 function Widget:IsEnabled() return not self.disabled end
+-- Attributes; a secure "click" button clicks its clickbutton (between
+-- PreClick and PostClick, as the client's SecureActionButtonTemplate does).
+function Widget:SetAttribute(k, v) self.attributes = self.attributes or {}; self.attributes[k] = v end
+function Widget:GetAttribute(k) return self.attributes and self.attributes[k] end
 function Widget:Click(button)
     if self.disabled then return end
-    if self.scripts.OnClick then self.scripts.OnClick(self, button or "LeftButton", true) end
+    button = button or "LeftButton"
+    if self.scripts.PreClick then self.scripts.PreClick(self, button, true) end
+    if self:GetAttribute("type") == "click" then
+        local target = self:GetAttribute("clickbutton")
+        if target then target:Click(button) end
+    end
+    if self.scripts.OnClick then self.scripts.OnClick(self, button, true) end
+    if self.scripts.PostClick then self.scripts.PostClick(self, button, true) end
 end
 function Widget:DoubleClick() if self.scripts.OnDoubleClick then self.scripts.OnDoubleClick(self, "LeftButton") end end
 

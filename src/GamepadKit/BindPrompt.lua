@@ -33,10 +33,41 @@ local GLYPH_SIZE, LEGEND_GLYPH_SIZE = 24, 34
 local PAGING_KEYS = { PADDLEFT = true, PADDRIGHT = true }
 local proxyCount = 0
 
--- Which of the 8 gamepad action buttons a key is (1-8), from the game's bindings.
+-- The 8 gamepad action buttons' keys when the game doesn't report them, in
+-- Blizzard's layout (Blizzard_GamepadActionBars/Bindings.xml): the D-pad is
+-- 1-4 (Left, Up, Right, Down), the face buttons 5-8 (X, Y, B, A).
+local DEFAULT_KEYS = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD4", "PAD2", "PAD1" }
+
+-- The keys of gamepad action button `index`. Blizzard reads them with
+-- GetBindingKey(binding, 1) (ActionBarEditFrame.lua); the plain call, and
+-- even that one while a window's gamepad navigation holds the D-pad and face
+-- buttons (the Character window, say), may come back empty: the prompt then
+-- bound nothing and every press went to the window (the gamepad stayed on
+-- the Character window with the prompt up, 2026-12-06). Then Blizzard's
+-- layout is used.
+local function ActionKeys(index)
+    local binding = "GAMEPADACTIONBUTTON" .. index
+    local keys, seen = {}, {}
+    local function Add(...)
+        for i = 1, select("#", ...) do
+            local key = select(i, ...)
+            if type(key) == "string" and key ~= "" and not seen[key] then
+                seen[key] = true
+                keys[#keys + 1] = key
+            end
+        end
+    end
+    Add(GetBindingKey(binding))
+    Add(GetBindingKey(binding, 1))
+    if #keys == 0 then Add(DEFAULT_KEYS[index]) end
+    return keys
+end
+Kit.GamepadActionKeys = ActionKeys
+
+-- Which of the 8 gamepad action buttons a key is (1-8).
 local function ActionButtonIndex(key)
     for index = 1, 8 do
-        for _, bound in ipairs({ GetBindingKey("GAMEPADACTIONBUTTON" .. index) }) do
+        for _, bound in ipairs(ActionKeys(index)) do
             if bound == key then return index end
         end
     end
@@ -145,7 +176,7 @@ function Kit.CreateBindPrompt(name)
         ClearOverrideBindings(frame)
         local paging = self.pagingHeld
         for index = 1, 8 do
-            for _, key in ipairs({ GetBindingKey("GAMEPADACTIONBUTTON" .. index) }) do
+            for _, key in ipairs(ActionKeys(index)) do
                 if not (paging and PAGING_KEYS[key]) then
                     local proxy = self.proxies[key]
                     if not proxy then

@@ -142,6 +142,24 @@ end
 ns.UpdateDockedHint = UpdateHint
 ns.dockedHint = hint
 
+-- X Bind closes the Character window first. While it's open its gamepad
+-- navigation keeps LB/RB (its tabs) and the D-pad, so Blizzard's bar paging
+-- (LB+RB with D-pad Left/Right) never reached the bars behind the prompt
+-- (2026-12-06). Closing it from addon code would taint its gamepad layer,
+-- so X goes to a secure button that clicks Blizzard's own close button (run
+-- by the game, untainted, as for a key press); the prompt opens afterwards,
+-- from PostClick, once the window is gone.
+local closeAndBind = CreateFrame("Button", "EquipmentManagerForGamepadCloseAndBind", UIParent,
+    "SecureActionButtonTemplate")
+closeAndBind:RegisterForClicks("AnyDown", "AnyUp")
+closeAndBind:SetAttribute("type", "click")
+local bindPending
+
+local function CloseButton()
+    local frame = rawget(_G, "CharacterFrame")
+    return frame and frame:IsShown() and rawget(_G, "CharacterFrameCloseButton") or nil
+end
+
 list = ns.CreateSetList({
     parent = panel,
     navWindow = focus,
@@ -157,6 +175,11 @@ list = ns.CreateSetList({
     onUpFromFirst = function() Release() end,
     -- Clicking a set gives the list the gamepad, on that set.
     onRowClick = function(index) Focus(index) end,
+    -- X: close the Character window, then bind (see closeAndBind).
+    keyTargets = function()
+        if not (list and list.canBind and CloseButton()) then return nil end
+        return { PAD3 = closeAndBind:GetName() }
+    end,
     -- The bind prompt takes the gamepad while it's up; the list gets it
     -- back on the same set if the tab is still open.
     onBind = function(set)
@@ -168,6 +191,24 @@ list = ns.CreateSetList({
     end,
 })
 ns.dockedList = list
+
+-- The close button is Blizzard's; it's set (out of combat) when X is armed.
+closeAndBind:SetScript("PreClick", function()
+    local row = list.rows[list.nav.index]
+    bindPending = row and row.set or nil
+    if not InCombatLockdown() then closeAndBind:SetAttribute("clickbutton", CloseButton()) end
+end)
+-- Runs for the press and the release; the action happens on one of them
+-- (Blizzard's ActionButtonUseKeyDown). The prompt opens once the window is
+-- closed.
+closeAndBind:SetScript("PostClick", function()
+    local frame = rawget(_G, "CharacterFrame")
+    if not bindPending or (frame and frame:IsShown()) then return end
+    local set = bindPending
+    bindPending = nil
+    focus:Hide()
+    ns.BindSet(set)
+end)
 -- GamepadKit's own glow (the Game Menu's, sized for a dialog border) gives
 -- way to the menu glow above; it stays in place, just unseen.
 if list.nav.glow then list.nav.glow:SetAlpha(0) end

@@ -203,14 +203,21 @@ function Navigator:BindSecureButton()
     local pass = useBindings and self.passHeld and self.opts.passWhileHeld
     local passing = {}
     for _, key in ipairs(pass and pass.keys or {}) do passing[key] = true end
-    local mode = useBindings and ((target or "navigator") .. (pass and "+pass" or "")) or nil
+    -- opts.keyTargets(): { key = buttonName } sends those keys straight to
+    -- the named buttons (a secure one, say) instead of the navigator.
+    local keyTargets = useBindings and self.opts.keyTargets and self.opts.keyTargets(item) or {}
+    local extra = {}
+    for key, name in pairs(keyTargets) do extra[#extra + 1] = key .. "=" .. name end
+    table.sort(extra)
+    local mode = useBindings and ((target or "navigator") .. (pass and "+pass" or "") .. table.concat(extra, ",")) or nil
     if mode == self.boundMode then return end
     ClearOverrideBindings(self.window)
     if useBindings then
         if not self.proxies then self:CreateProxies() end
         for key, proxyName in pairs(self.proxies) do
             if not passing[key] then
-                SetOverrideBindingClick(self.window, true, key, (key == "PAD1" and target) or proxyName, "LeftButton")
+                local button = keyTargets[key] or (key == "PAD1" and target) or proxyName
+                SetOverrideBindingClick(self.window, true, key, button, "LeftButton")
             end
         end
     end
