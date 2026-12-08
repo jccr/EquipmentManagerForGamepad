@@ -1,5 +1,7 @@
 # Equipment Manager for Gamepad
 
+<img src="docs/images/logo.png" alt="Equipment Manager for Gamepad logo" width="160">
+
 Blizzard's Equipment Manager made to work in WoW Forever with a Gamepad.
 
 ![Your equipment sets in the Character window's Equipment Manager tab, with the gamepad on them](docs/images/1-equipment-manager-gamepad-focused.png)
