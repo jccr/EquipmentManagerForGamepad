@@ -4,7 +4,7 @@
 
 Blizzard's Equipment Manager made to work in WoW Forever with a Gamepad.
 
-![Your equipment sets in the Character window's Equipment Manager tab, with the gamepad on them](docs/images/1-equipment-manager-gamepad-focused.png)
+![Your equipment sets in the Character window's Equipment Manager tab, with the gamepad on them](docs/images/1-equipment-manager-gamepad-focused.jpg)
 
 When trying to use the Character sheet's Equipment Manager with the Gamepad
 UI... the tab stays empty.
@@ -38,12 +38,12 @@ LB/RB page, A picks an icon, Y creates (or saves) the set, B cancels.
 
 ![Creating a new set and picking its icon with the gamepad](docs/images/2-create-new-set-with-gamepad.jpg)
 
-![X binds a set to a gamepad action bar button](docs/images/3-bind-set-to-gamepad-actionbars.png)
+![X binds a set to a gamepad action bar button](docs/images/3-bind-set-to-gamepad-actionbars.jpg)
 
 From the right side of the Character window, Y jumps to the Equipment
 Manager tab.
 
-![Y Equipment Manager, shown under the Character window's right side](docs/images/4-y-shortcut-to-equipment-manager.png)
+![Y Equipment Manager, shown under the Character window's right side](docs/images/4-y-shortcut-to-equipment-manager.jpg)
 
 The mouse works as usual.
 
