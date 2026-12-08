@@ -29,11 +29,10 @@ First release.
   with A. Y creates the set (or saves your changes when editing), B
   cancels. Leave the name empty and the set is named after your class
   ("Shaman", then "Shaman 2", and so on).
-- **Equipment Manager shortcut.** On the right side of the Character
-  window, Y jumps to the Equipment Manager tab.
-- **A window of its own** anywhere else, opened with the **Show Equipment
-  Manager** key binding, a `/click EquipmentManagerForGamepadToggle`
-  macro, or the Open button in Options → AddOns.
-- **Options:** Show in Character Window, and Close After Equipping.
+- **Y Equipment Manager.** From the right side of the Character window, or
+  the arrow at the top of its left side, Y jumps to the Equipment Manager
+  tab, or back into the list.
+- **It just works.** No settings, key bindings, commands or minimap icon:
+  it's simply there in the Character window.
 - **Mouse works too.** Click a set to select it, double-click to equip,
   or drag it to an action bar.
