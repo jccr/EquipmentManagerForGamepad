@@ -1,5 +1,7 @@
 # Equipment Manager for Gamepad
 
+[![CurseForge downloads](https://cf.way2muchnoise.eu/full_1860323_downloads.svg)](https://www.curseforge.com/projects/1860323)
+
 <img src="docs/images/logo.png" alt="Equipment Manager for Gamepad logo" width="160">
 
 Blizzard's Equipment Manager made to work in WoW Forever with a Gamepad.
