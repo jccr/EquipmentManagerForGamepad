@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Equipment Manager for Gamepad
-## Notes: The Equipment Manager for the gamepad UI: lists your saved sets in the Character window, equips, saves and binds them.
+## Notes: Fills the empty Equipment Manager tab in the Gamepad UI. Equip, save, bind, create and delete sets with the gamepad.
 ## Author: jccr
 ## Version: 1.0.0
 ## SavedVariablesPerCharacter: EquipmentManagerForGamepadDB
