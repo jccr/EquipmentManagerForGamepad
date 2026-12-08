@@ -41,7 +41,11 @@ LB/RB page, A picks an icon, Y creates (or saves) the set, B cancels.
 ![X binds a set to a gamepad action bar button](docs/images/3-bind-set-to-gamepad-actionbars.png)
 
 From the right side of the Character window, Y jumps to the Equipment
-Manager tab. The mouse works as usual.
+Manager tab.
+
+![Y Equipment Manager, shown under the Character window's right side](docs/images/4-y-shortcut-to-equipment-manager.png)
+
+The mouse works as usual.
 
 ## Development
 
