@@ -22,6 +22,10 @@ as of the current Gamepad beta support.
 - 🧩 It just works. Built right into the Character window, with no setup,
   commands, macros or minimap icon needed.
 
+> [!TIP]
+> Playing as a Shaman? I made the Totem Bar work for the gamepad too:
+> [Totem Bar for Gamepad](https://github.com/jccr/TotemBarForGamepad)
+
 ## Controls
 
 | Button | In the set list |
