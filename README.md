@@ -33,18 +33,15 @@ as of the current Gamepad beta support.
 | Hold View | Delete |
 | B | Back to the Character window |
 
-![X binds a set to a gamepad action bar button](docs/images/3-bind-set-to-gamepad-actionbars.png)
-
 The last card, **New Set**, opens the game's icon picker: D-pad browses,
 LB/RB page, A picks an icon, Y creates (or saves) the set, B cancels.
 
 ![Creating a new set and picking its icon with the gamepad](docs/images/2-create-new-set-with-gamepad.jpg)
 
+![X binds a set to a gamepad action bar button](docs/images/3-bind-set-to-gamepad-actionbars.png)
+
 From the right side of the Character window, Y jumps to the Equipment
 Manager tab. The mouse works as usual.
-
-Sets are chosen out of combat. In combat, the gamepad goes back to the
-Character window.
 
 ## Development
 
