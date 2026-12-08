@@ -605,6 +605,12 @@ expect("shortcut: cursor on the stats counts as the right side", OVERRIDES.PAD4 
 function stat:GetCenter() return 100, 300 end
 Frame()
 expect("shortcut: cursor back on the left", OVERRIDES.PAD4, nil)
+-- Where the cursor often starts: the arrow that shows or hides the right side.
+CharacterFrame.RightPaneToggleButton = CreateFrame("Button")
+function CharacterFrame.RightPaneToggleButton:GetCenter() return 380, 700 end
+SMARTNAV_BUTTON = CharacterFrame.RightPaneToggleButton
+Frame()
+expect("shortcut: cursor on the right side's show/hide arrow", OVERRIDES.PAD4 and OVERRIDES.PAD4.button, "PaperDollSidebarTab2")
 SMARTNAV_BUTTON = nil
 CharacterFrame.currentFrameFocus = nil
 

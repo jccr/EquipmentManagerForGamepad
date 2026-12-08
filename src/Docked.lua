@@ -602,12 +602,17 @@ ns.shortcutHint = shortcut
 -- slot rightward (CharacterFrameMixin:SwapToRightSide); from the button at
 -- the top of the left side the cursor reaches the stats with the focus still
 -- "left" (seen in game, 2026-12-06), so where the cursor is counts too.
+-- That button (CharacterFrame.RightPaneToggleButton, the arrow that shows or
+-- hides the right side) counts as well: the cursor often starts on it when
+-- the Character window opens, so Y shows from the first moment.
 local function CursorOverRight(nav)
     local host = rawget(_G, "CharacterFrameRightPaneHost")
     if not (nav and nav.GetCurrentButton and host) then return false end
     local ok, button = pcall(nav.GetCurrentButton, nav)
     button = ok and ns.Readable(button) or nil
     if not (button and button.GetCenter) then return false end
+    local frame = rawget(_G, "CharacterFrame")
+    if frame and button == frame.RightPaneToggleButton then return true end
     local x = button:GetCenter()
     local left, right = host:GetLeft(), host:GetRight()
     return x ~= nil and left ~= nil and right ~= nil and x >= left and x <= right
