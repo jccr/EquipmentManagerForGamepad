@@ -1,12 +1,11 @@
-local addonName, ns = ...
+local _, ns = ...
 
 -- ---------------------------------------------------------------------------
 -- Game events
 -- ---------------------------------------------------------------------------
 
--- Redraws the lists that are open (each fills itself when it opens).
+-- Redraws the list while it's shown (it fills itself when it opens).
 function ns.Refresh()
-    ns.RefreshWindow()
     ns.RefreshDocked()
 end
 
@@ -32,20 +31,12 @@ ns.QueueRefresh = QueueRefresh
 -- One handler per event; the frame registers every event listed here.
 local on = {}
 
-function on.ADDON_LOADED(name)
-    if name ~= addonName then return end
-    ns.LoadSettings()
-    ns.RegisterOptions()
-end
-
 -- Sets saved, renamed or deleted; a swap done; gear moved (the tick, and the
 -- red name for missing items).
 on.EQUIPMENT_SETS_CHANGED = QueueRefresh
 on.EQUIPMENT_SWAP_FINISHED = QueueRefresh
 on.PLAYER_EQUIPMENT_CHANGED = QueueRefresh
 on.BAG_UPDATE = QueueRefresh
--- The docked list's hint shows the Show Equipment Manager key.
-on.UPDATE_BINDINGS = function() ns.UpdateDockedHint() end
 
 local events = CreateFrame("Frame")
 for event in pairs(on) do

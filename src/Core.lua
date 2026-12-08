@@ -7,20 +7,11 @@ local _, ns = ...
 -- an empty list: the sets are saved, but there is nothing to focus, so none
 -- can be equipped or bound. Blizzard's gamepad layer is Blizzard-only (hooking
 -- it taints it), so instead of repairing that list this addon shows its own,
--- driven by the gamepad with GamepadKit's focus navigation: docked over the
--- empty one in that tab, or in a window of its own anywhere else.
+-- driven by the gamepad with GamepadKit's focus navigation, docked over the
+-- empty one in that tab. It has no settings, key binding or window of its
+-- own: it shows up where the game's list should be.
 
 ns.DISPLAY_NAME = "Equipment Manager for Gamepad"
-
--- Saved per character in EquipmentManagerForGamepadDB.
-ns.defaults = {
-    closeAfterEquip = true,
-    dockInCharacter = true,
-}
-
--- Settings from earlier versions, dropped on load. "enabled" came with the
--- template: the window only opens when asked, so there's nothing to turn off.
-local OBSOLETE = { "enabled" }
 
 -- In combat some answers come back as secret values: they can be passed to
 -- the game but not read, compared or stored. Every lookup here treats them
@@ -37,24 +28,6 @@ function ns.GameString(name, fallback)
     local value = rawget(_G, name)
     if type(value) == "string" and value ~= "" then return value end
     return fallback
-end
-
--- The saved settings, or the defaults before ADDON_LOADED.
-function ns.DB()
-    return EquipmentManagerForGamepadDB or ns.defaults
-end
-
--- Fills in defaults for anything missing (tables copied). Migrations from
--- earlier versions go before the defaults.
-function ns.LoadSettings()
-    EquipmentManagerForGamepadDB = EquipmentManagerForGamepadDB or {}
-    local db = EquipmentManagerForGamepadDB
-    for key, value in pairs(ns.defaults) do
-        if db[key] == nil then
-            db[key] = type(value) == "table" and CopyTable(value) or value
-        end
-    end
-    for _, key in ipairs(OBSOLETE) do db[key] = nil end
 end
 
 -- Short messages in the middle of the screen, like the game's own.

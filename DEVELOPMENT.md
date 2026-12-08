@@ -6,14 +6,12 @@
 src/        the addon, exactly as it's installed (TOC and Lua)
   GamepadKit/    embedded library, copied unchanged from TotemBarForGamepad
                  (fix bugs there and copy them back)
-  Core.lua       settings, defaults, secret-value and message helpers
+  Core.lua       secret-value, string and message helpers
   GearSets.lua   reading, equipping and binding sets (C_EquipmentSet)
-  SetList.lua    the set list (rows, gamepad navigation), used by both:
-  Window.lua     the Equipment Manager window
+  SetList.lua    the set list (cards, gamepad navigation)
   Docked.lua     the list in the Character window's Equipment Manager tab
-  Settings.lua   Options > AddOns > Equipment Manager for Gamepad, key binding names
+  Popup.lua      gamepad controls for Blizzard's New Set / Edit popup
   Events.lua     game events
-  Bindings.xml   the Show Equipment Manager key binding
 test/       offline test suite
 Justfile    test and build recipes
 CHANGELOG.md  what changed in each version
@@ -43,7 +41,8 @@ just build    # test, then install src/ into the game's AddOns folder
 
 Set `WOW_ADDONS` to use another folder. If any test fails, nothing is copied.
 The first install needs a game restart. After that, `/reload` is enough.
-Saved settings live in the game's `WTF` folder, not the addon folder.
+The addon has no settings, key binding or saved variables: it shows up on
+the Equipment Manager tab whenever the gamepad UI is on.
 
 Edit the code in `src/` only. The installed copy is overwritten on every build.
 
@@ -91,17 +90,18 @@ Ours, on our own frame, win while it's open (verified in game 2026-12-05).
 So focus is managed explicitly. The panel's `focus` child is the FocusNav
 window, and shown means we hold the D-pad and face buttons. It shows when
 the tab opens (if there are sets). D-pad Left from a set or B hides it, and
-the Show Equipment Manager binding shows it again. LB/RB are never ours. Combat
+Y (the Equipment Manager prompt under the right side) or a click on a set
+shows it again. LB/RB are never ours. Combat
 releases it, and so does Blizzard's New Set popup while it's open (the
 list stays on screen).
 
-**The lists.** Each has one row per possible set (`MAX_EQUIPMENT_SETS_PER_PLAYER`,
+**The list.** It has one row per possible set (`MAX_EQUIPMENT_SETS_PER_PLAYER`,
 10), built at load. GamepadKit's `FocusNav` items never change. On each
 refresh only the rows' visibility and each item's `neighbors` are rewritten,
 so the D-pad never lands on a hidden row. The navigator runs in
 `bindingsOnly` mode: override bindings on the D-pad and face buttons, no
-gamepad capture. It is active only out of combat, and the combat event closes
-the window.
+gamepad capture. It is active only out of combat: entering combat hands the
+gamepad back to the Character window, and the list stays for the mouse.
 
 **Equipping.** `C_EquipmentSet.UseEquipmentSet`, with
 `EquipmentManager_EquipSet`'s checks first (locked items, casting). The API

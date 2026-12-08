@@ -25,17 +25,14 @@ local _, ns = ...
 -- item list (an enchant, a gem), and Blizzard's own Save works then after a
 -- flyout change. Equip isn't offered on the worn set.
 --
--- Two of these exist: the separate window (Window.lua) and the panel on the
--- Character window's Equipment Manager tab (Docked.lua). Each builds a card for every set
--- the game allows (MAX_EQUIPMENT_SETS_PER_PLAYER, 10 on this client) at load,
+-- The panel on the Character window's Equipment Manager tab (Docked.lua)
+-- holds one. It builds a card for every set the game allows (MAX_EQUIPMENT_SETS_PER_PLAYER, 10 on this client) at load,
 -- so its navigation items never change; only which show, and where each
 -- D-pad direction leads, so focus never lands on a hidden one.
 --
 -- local list = ns.CreateSetList({
 --     parent = frame,         -- holds the list (position list.scroll in it)
 --     navWindow = frame,      -- GamepadKit FocusNav runs while it's shown
---     titlePlate = frame,     -- optional, for FocusNav's title glow
---     closeButton = button,   -- optional: a Close item after the cards
 --     emptyText = "...",      -- shown when there are no sets
 --     width = 225,            -- optional (default ns.SET_LIST_WIDTH)
 --     onClose = function(),   -- B (and combat, while focused)
@@ -46,8 +43,7 @@ local _, ns = ...
 --                             --   (returning false: the list wraps instead)
 --     onRowClick = function(index), -- optional: a card clicked with the mouse
 --     onDownFromLast = function(), -- optional: D-pad Down from the last card
---                             --   (else it wraps to the first, or Close)
---     onEquipped = function(set),
+--                             --   (else it goes on to New Set, or wraps)
 --     onBind = function(set), -- the host opens the prompt (see ns.BindSet)
 --     newSetButton = "Name",  -- optional: a "+ New Set" card after the sets;
 --                             --   A on it clicks this (secure) button
@@ -82,9 +78,7 @@ local EQUIP_LABEL = ns.GameString("EQUIPSET_EQUIP", "Equip")
 local SAVE_LABEL = ns.GameString("SAVE", "Save")
 local BIND_LABEL = "Bind"
 
--- Navigation items: the cards, then Close, then the New Set card (its
--- index, list.newItem, depends on whether there's a Close).
-local CLOSE_ITEM = MAX_SETS + 1
+-- Navigation items: the cards, then the New Set card (list.newItem).
 local NEW_LABEL = ns.GameString("PAPERDOLL_NEWEQUIPMENTSET", "New Set")
 local SAVE_CONFIRM_SECONDS = 5
 -- Delete: hold View, as Blizzard's gamepad "tap or hold" prompts do for
@@ -95,39 +89,6 @@ local DELETE_HOLD_SECONDS = 1
 local DELETE_LABEL = "Hold to Delete"
 -- The footer legend, as GamepadKit's FocusNav draws it.
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
-
-function ns.SafeCreateFrame(kind, name, parent, template)
-    if template then
-        local ok, frame = pcall(CreateFrame, kind, name, parent, template)
-        if ok and frame then return frame, true end
-    end
-    return CreateFrame(kind, name, parent), false
-end
-
--- The Game Menu's border and title plate, like TotemBarForGamepad's guide
--- windows. Back to front: border (+1), FocusNav's window glow (+2) and
--- title glow (+3), title plate (+4). Returns the title plate.
-function ns.AddDialogChrome(frame, title)
-    local base = frame:GetFrameLevel()
-    local border, hasBorder = ns.SafeCreateFrame("Frame", nil, frame, "DialogBorderTemplate")
-    border:SetFrameLevel(base + 1)
-    if not hasBorder then
-        border:SetAllPoints()
-        local bg = border:CreateTexture(nil, "BACKGROUND")
-        bg:SetAllPoints()
-        bg:SetColorTexture(0, 0, 0, 0.85)
-    end
-    local header, hasHeader = ns.SafeCreateFrame("Frame", nil, frame, "DialogHeaderTemplate")
-    header:SetFrameLevel(base + 4)
-    if hasHeader and header.Setup then
-        header:Setup(title)
-    else
-        local text = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        text:SetPoint("TOP", frame, "TOP", 0, -12)
-        text:SetText(title)
-    end
-    return header
-end
 
 -- Blizzard's atlas when the client has it, else the fallback color.
 local function Art(texture, atlas, useAtlasSize, r, g, b, a)
@@ -169,7 +130,7 @@ function List:Equip(set)
     if not set or InCombatLockdown() then return end
     -- The sound Blizzard's list plays when a set is equipped from it.
     Play("IG_CHARACTER_INFO_TAB")
-    if ns.EquipSet(set) and self.opts.onEquipped then self.opts.onEquipped(set) end
+    ns.EquipSet(set)
 end
 
 -- First press arms it and says what it will do; a second press on the same
@@ -375,15 +336,15 @@ function List:CreateNewRow()
     self.newRow = row
 end
 
--- Up/Down through the cards, wrapping through Close when there is one.
+-- Up/Down through the cards and New Set, wrapping around.
 -- (onDownFromLast catches Down on the last card before this applies.)
 function List:SetNeighbors(count)
-    local items, close = self.items, self.opts.closeButton and CLOSE_ITEM or nil
+    local items = self.items
     local new = self.newRow and self.newItem or nil
     for index = 1, count do
         items[index].neighbors = {
-            PADDUP = index > 1 and index - 1 or close or new or count,
-            PADDDOWN = index < count and index + 1 or new or close or 1,
+            PADDUP = index > 1 and index - 1 or new or count,
+            PADDDOWN = index < count and index + 1 or new or 1,
             PADDLEFT = index,
             PADDRIGHT = index,
         }
@@ -391,17 +352,9 @@ function List:SetNeighbors(count)
     if new then
         items[new].neighbors = {
             PADDUP = count > 0 and count or new,
-            PADDDOWN = close or (count > 0 and 1) or new,
+            PADDDOWN = count > 0 and 1 or new,
             PADDLEFT = new,
             PADDRIGHT = new,
-        }
-    end
-    if close then
-        items[close].neighbors = {
-            PADDUP = count > 0 and count or close,
-            PADDDOWN = count > 0 and 1 or close,
-            PADDLEFT = close,
-            PADDRIGHT = close,
         }
     end
 end
@@ -484,8 +437,7 @@ end
 -- Focus starts on the selected card (the worn set when the list opens).
 function List:StartItem()
     if (self.count or 0) > 0 then return self.selected or 1 end
-    if self.newRow then return self.newItem end
-    return self.opts.closeButton and CLOSE_ITEM or nil
+    return self.newRow and self.newItem or nil
 end
 
 -- Redraws after sets or gear change. The navigator keeps its place; if that
@@ -532,7 +484,6 @@ function ns.CreateSetList(opts)
 
     local nav = Kit.CreateFocusNavigator(opts.navWindow, {
         onClose = opts.onClose,
-        titlePlate = opts.titlePlate,
         -- Override bindings only: the list never captures the gamepad, so
         -- the sticks, triggers and shoulder buttons keep working.
         bindingsOnly = true,
@@ -547,13 +498,9 @@ function ns.CreateSetList(opts)
             label = EQUIP_LABEL }
         nav:AddItem(list.items[index])
     end
-    if opts.closeButton then
-        list.items[CLOSE_ITEM] = { kind = "close", anchor = opts.closeButton, offset = 2, noScroll = true }
-        nav:AddItem(list.items[CLOSE_ITEM])
-    end
     if list.newRow then
         -- A goes straight to the host's secure button (see newSetButton).
-        list.newItem = (opts.closeButton and CLOSE_ITEM or MAX_SETS) + 1
+        list.newItem = MAX_SETS + 1
         list.items[list.newItem] = { kind = "button", anchor = list.newRow, offset = 2,
             secureButton = opts.newSetButton, label = NEW_LABEL }
         nav:AddItem(list.items[list.newItem])

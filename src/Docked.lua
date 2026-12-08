@@ -34,16 +34,17 @@ local _, ns = ...
 --   - D-pad Left from a set, or B, hands the gamepad back to the Character
 --     window (our bindings are cleared; LB/RB were never ours, so switching
 --     tabs always works and hides the list),
---   - the Show Equipment Manager binding brings focus back.
+--   - Y (the Equipment Manager prompt under the right side) or a click on
+--     a set brings focus back.
 local Kit = ns.GamepadKit
-local HINT_GLYPH_SIZE = 22
 -- Blizzard's tab (PaperDollFrame.xml, EquipmentManagerPane, 233x404 in
 -- game): the panel fills it, over New Set (34 tall at 50 above the bottom).
 -- The pane's border is about 4 wide; the list sits inside. The bottom stops
 -- 4 short of the pane's: flush, it covered the top of the Character
 -- window's bottom border (seen in game, 2026-12-07).
 local BOTTOM_CLEARANCE = 4
-local HINT_HEIGHT = 26
+-- Room under the cards, matching the room above them.
+local LIST_BOTTOM = 16
 local INSET = 4
 local LIST_TOP = 16
 local LIST_WIDTH = 225
@@ -125,31 +126,7 @@ focus:Hide()
 focus:SetScript("OnShow", ShowGlow)
 focus:SetScript("OnHide", function() glow:Hide() end)
 
-local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 6)
-hint:Hide()
-
 local list, Focus, Release
-
--- Under the list while it doesn't have the gamepad: how to get back in.
-local function UpdateHint()
-    local popup = rawget(_G, "GearManagerPopupFrame")
-    if not panel:IsShown() or focus:IsShown() or not Kit.IsGamepadActive() or (list and not list:HasItems())
-        or (popup and popup:IsShown()) then
-        hint:Hide()
-        return
-    end
-    local key = GetBindingKey and GetBindingKey(ns.TOGGLE_BINDING)
-    if not key then
-        hint:Hide()
-        return
-    end
-    hint:SetText(Kit.BindingGlyph(key, HINT_GLYPH_SIZE, GetBindingText and GetBindingText(key) or key)
-        .. " Choose a Set")
-    hint:Show()
-end
-ns.UpdateDockedHint = UpdateHint
-ns.dockedHint = hint
 
 -- X Bind closes the Character window first. While it's open its gamepad
 -- navigation keeps LB/RB (its tabs) and the D-pad, so Blizzard's bar paging
@@ -214,7 +191,7 @@ list = ns.CreateSetList({
     onBind = function(set)
         focus:Hide()
         local function Resume()
-            if panel:IsShown() then Focus(list.selected) else UpdateHint() end
+            if panel:IsShown() then Focus(list.selected) end
         end
         if not ns.BindSet(set, Resume) then Resume() end
     end,
@@ -243,9 +220,9 @@ end)
 if list.nav.glow then list.nav.glow:SetAlpha(0) end
 list.scroll:SetPoint("TOP", panel, "TOP", 0, -LIST_TOP)
 
--- The cards scroll when they don't all fit above the hint.
+-- The cards scroll when they don't all fit.
 local function Layout()
-    local room = panel:GetHeight() - LIST_TOP - HINT_HEIGHT
+    local room = panel:GetHeight() - LIST_TOP - LIST_BOTTOM
     list.scroll:SetHeight(math.max(ns.ROW_PITCH, math.min(list:Height(), room)))
     list:UpdateScroll()
 end
@@ -268,7 +245,6 @@ Focus = function(startItem)
         list.nav:SetStartItem(list:ItemShown(startItem) and startItem or list:StartItem())
         focus:Show()
     end
-    UpdateHint()
     return true
 end
 
@@ -278,7 +254,7 @@ end
 -- can't go to New Set itself: pressing it from addon code would open
 -- Blizzard's popup tainted, and its gamepad layer with it. Moving Blizzard's
 -- cursor (SmartNavigation:SelectButton) from addon code would taint it too.
--- byYou: you left the list (B, Left, Down past the end, the key), rather
+-- byYou: you left the list (B, Left, Down past the end), rather
 -- than the popup or an empty list taking it. If Blizzard's cursor is then on
 -- its covered New Set button, the list leaves it there (see the watcher).
 local leftOnNewSet = false
@@ -288,7 +264,6 @@ Release = function(byYou)
         leftOnNewSet = read and on or false
     end
     focus:Hide()
-    UpdateHint()
 end
 
 -- ---------------------------------------------------------------------------
@@ -656,7 +631,7 @@ local function RightSideHasCursor()
 end
 
 local function WantedShortcut()
-    if InCombatLockdown() or not ns.DB().dockInCharacter or not GamepadUIOn() then return nil end
+    if InCombatLockdown() or not GamepadUIOn() then return nil end
     if focus:IsShown() or not RightSideHasCursor() then return nil end
     local popup = rawget(_G, "GearManagerPopupFrame")
     if popup and popup:IsShown() then return nil end
@@ -698,7 +673,6 @@ shortcut:SetScript("OnEvent", function()
 end)
 
 local function ShouldDock()
-    if not ns.DB().dockInCharacter then return false end
     local pane = Pane()
     if not (pane ~= nil and pane:IsVisible() and GamepadUIOn()) then return false end
     return true
@@ -728,9 +702,7 @@ local function Dock()
     list:Populate(true)
     Layout()
     panel:Show()
-    -- One list at a time.
-    if ns.window and ns.window:IsShown() then ns.window:Hide() end
-    if not Focus() then UpdateHint() end
+    Focus()
 end
 
 local function Undock()
@@ -775,23 +747,9 @@ end)
 -- ---------------------------------------------------------------------------
 -- For the rest of the addon
 -- ---------------------------------------------------------------------------
--- The Show Equipment Manager binding while docked: into the list, or back out.
--- Returns false when the list isn't docked (the binding opens the window).
-function ns.DockedToggle()
-    if not panel:IsShown() then return false end
-    if focus:IsShown() then Release(true) else Focus() end
-    return true
-end
-
 function ns.RefreshDocked()
     if not panel:IsShown() then return end
     list:Refresh()
     Layout()
     if not list:HasItems() and focus:IsShown() then Release() end
-    UpdateHint()
-end
-
--- Turning the option off undocks at once (the watcher would within 0.1 s).
-function ns.ApplyDockSetting()
-    if not ns.DB().dockInCharacter and panel:IsShown() then Undock() end
 end

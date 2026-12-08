@@ -27,7 +27,7 @@ as of the current Gamepad beta support.
 | Y | Save what you're wearing (press again to confirm) |
 | X | Bind to a gamepad action bar button |
 | Hold View | Delete |
-| B | Close, or back to the Character window |
+| B | Back to the Character window |
 
 The last card, **New Set**, opens the game's icon picker: D-pad browses,
 LB/RB page, A picks an icon, Y creates (or saves) the set, B cancels.
@@ -35,11 +35,8 @@ LB/RB page, A picks an icon, Y creates (or saves) the set, B cancels.
 From the right side of the Character window, Y jumps to the Equipment
 Manager tab. The mouse works as usual.
 
-## Outside the Character window
-
-Bind **Show Equipment Manager** (Options → AddOns → Equipment Manager for
-Gamepad), or use `/click EquipmentManagerForGamepadToggle`. The window
-closes in combat.
+Sets are chosen out of combat. In combat, the gamepad goes back to the
+Character window.
 
 ## Development
 
