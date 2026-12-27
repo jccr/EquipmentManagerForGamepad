@@ -38,7 +38,7 @@ just build    # test, then install src/ into the game's AddOns folder
 (`rsync` on macOS, `robocopy /MIR` on Windows). The AddOns folder is:
 
 - macOS: `/Applications/World of Warcraft/_forever_/Interface/AddOns`
-- Windows: `C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns`
+- Windows: `D:/Games/World of Warcraft/_forever_/Interface/AddOns`
 
 Set `WOW_ADDONS` to use another folder. If any test fails, nothing is copied.
 The first install needs a game restart. After that, `/reload` is enough.

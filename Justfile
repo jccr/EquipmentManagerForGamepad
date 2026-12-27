@@ -6,7 +6,7 @@ set windows-shell := ["C:/Program Files/Git/bin/sh.exe", "-cu"]
 
 # The game's AddOns folder. Override with the WOW_ADDONS environment variable.
 default_addons := if os() == "windows" {
-    "C:/Program Files (x86)/World of Warcraft/_forever_/Interface/AddOns"
+    "D:/Games/World of Warcraft/_forever_/Interface/AddOns"
 } else {
     "/Applications/World of Warcraft/_forever_/Interface/AddOns"
 }
