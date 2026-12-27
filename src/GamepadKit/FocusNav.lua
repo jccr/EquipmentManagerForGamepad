@@ -140,6 +140,15 @@ end
 
 Kit.CreateLegend = CreateLegend
 
+-- Blizzard's words for the prompts, in the game's language.
+local function Text(name, fallback)
+    local value = rawget(_G, name)
+    return type(value) == "string" and value ~= "" and value or fallback
+end
+local SELECT, CLOSE_TEXT, BACK_TEXT = Text("ACTION_LABEL_SELECT", "Select"), Text("CLOSE", "Close"), Text("BACK", "Back")
+local TOGGLE = Text("PROMPT_TOGGLE_CATEGORY", "Toggle")
+local CHANGE_TEXT = Text("COMMUNITIES_CREATE_DIALOG_ICON_SELECTION_BUTTON", "Change")
+
 local function Prompt(key, label, fallback)
     return Kit.Prompt(key, label, LEGEND_GLYPH_SIZE, fallback)
 end
@@ -245,25 +254,25 @@ function Navigator:Update()
     if self.listOpen and not ListShown() then self.listOpen = false end
 
     local anchor, offset, text
-    local close = Prompt("PAD2", "Close", "B")
+    local close = Prompt("PAD2", CLOSE_TEXT, "B")
     if self.listOpen then
         anchor, offset = _G["DropDownList1Button" .. self.listIndex], 1
-        text = Prompt("PAD1", "Select", "A") .. LEGEND_SPACER .. Prompt("PAD2", "Back", "B")
+        text = Prompt("PAD1", SELECT, "A") .. LEGEND_SPACER .. Prompt("PAD2", BACK_TEXT, "B")
     else
         local item = self.items[self.index]
         if not item then return end
         if not item.noScroll then self:ScrollIntoView(item.anchor) end
         anchor, offset = item.anchor, item.offset
         if item.kind == "close" then
-            text = Prompt("PAD1", "Close", "A") .. LEGEND_SPACER .. close
+            text = Prompt("PAD1", CLOSE_TEXT, "A") .. LEGEND_SPACER .. close
         elseif item.kind == "choice" then
             text = Kit.Glyph("PADDLEFT", LEGEND_GLYPH_SIZE, "<") .. Kit.Glyph("PADDRIGHT", LEGEND_GLYPH_SIZE, ">")
-                .. " Change" .. LEGEND_SPACER .. (item.open and (Prompt("PAD1", "List", "A") .. LEGEND_SPACER) or "")
+                .. " " .. CHANGE_TEXT .. LEGEND_SPACER .. (item.open and (Prompt("PAD1", SELECT, "A") .. LEGEND_SPACER) or "")
                 .. close
         elseif item.kind == "check" then
-            text = Prompt("PAD1", "Toggle", "A") .. LEGEND_SPACER .. close
+            text = Prompt("PAD1", TOGGLE, "A") .. LEGEND_SPACER .. close
         else
-            text = Prompt("PAD1", item.label or "Select", "A") .. LEGEND_SPACER .. close
+            text = Prompt("PAD1", item.label or SELECT, "A") .. LEGEND_SPACER .. close
         end
     end
     if anchor then

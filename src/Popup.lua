@@ -358,6 +358,8 @@ local function SelectedIcon(popup)
     return ok and texture or nil
 end
 
+local NAME_TAKEN = ns.GameString("EQUIPMENT_SETS_CANT_RENAME", "An equipment set with that name already exists.")
+
 -- What Y would do, or nil and why not (Blizzard's Okay refuses the same).
 local function PlanSave(popup)
     local name = NameToSave(popup)
@@ -365,11 +367,11 @@ local function PlanSave(popup)
     local existing = C_EquipmentSet.GetEquipmentSetID(name)
     if IsNew(popup) then
         if existing then
-            return nil, "A set named " .. name .. " already exists."
+            return nil, NAME_TAKEN
         end
         local max = rawget(_G, "MAX_EQUIPMENT_SETS_PER_PLAYER")
         if max and C_EquipmentSet.GetNumEquipmentSets() >= max then
-            return nil, ns.GameString("EQUIPMENT_SETS_TOO_MANY", "You have too many equipment sets.")
+            return nil, ns.GameString("EQUIPMENT_SETS_TOO_MANY", "You cannot create any more new equipment sets.")
         end
         return { new = true, name = name, icon = SelectedIcon(popup) }
     end
@@ -381,7 +383,7 @@ local function PlanSave(popup)
     end
     if not id then return nil end
     if existing and existing ~= id then
-        return nil, "A set named " .. name .. " already exists."
+        return nil, NAME_TAKEN
     end
     return { id = id, name = name, icon = SelectedIcon(popup) }
 end
@@ -393,7 +395,10 @@ local function Save(job)
     else
         ok, err = pcall(C_EquipmentSet.ModifyEquipmentSet, job.id, job.name, job.icon)
     end
-    if not ok then ns.Message("Couldn't save " .. job.name .. ": " .. tostring(err), true) end
+    if not ok then
+        ns.lastError = tostring(err)
+        ns.SetFailed(job)
+    end
 end
 
 -- Y: the plan is made before the click (the popup still open); the click
@@ -449,10 +454,11 @@ end
 
 local function PromptText()
     local popup = Popup()
-    local action = IsNew(popup) and ns.GameString("CREATE", "Create") or ns.GameString("SAVE", "Save")
+    local action = IsNew(popup) and ns.GameString("COMMUNITIES_CREATE", "Create") or ns.GameString("SAVE", "Save")
     return table.concat({
-        Kit.Glyph("PADLSHOULDER", LEGEND_GLYPH_SIZE, "LB") .. Kit.Glyph("PADRSHOULDER", LEGEND_GLYPH_SIZE, "RB") .. " Page",
-        Kit.Prompt("PAD1", "Pick Icon", LEGEND_GLYPH_SIZE, "A"),
+        Kit.Glyph("PADLSHOULDER", LEGEND_GLYPH_SIZE, "LB") .. Kit.Glyph("PADRSHOULDER", LEGEND_GLYPH_SIZE, "RB") .. " "
+            .. ns.GameString("FRAME_ACTION_CHANGE_PAGE", "Change Page"),
+        Kit.Prompt("PAD1", ns.GameString("ACTION_LABEL_SELECT", "Select"), LEGEND_GLYPH_SIZE, "A"),
         Kit.Prompt("PAD4", action, LEGEND_GLYPH_SIZE, "Y"),
         Kit.Prompt("PAD2", ns.GameString("CANCEL", "Cancel"), LEGEND_GLYPH_SIZE, "B"),
     }, LEGEND_SPACER)

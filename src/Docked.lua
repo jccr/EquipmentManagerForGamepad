@@ -48,7 +48,6 @@ local LIST_BOTTOM = 16
 local INSET = 4
 local LIST_TOP = 16
 local LIST_WIDTH = 225
-local EMPTY_TEXT = "No saved sets yet.\n\nSave the gear you're wearing with New Set below."
 
 local panel = CreateFrame("Frame", "EquipmentManagerForGamepadDocked", UIParent)
 panel:SetSize(233, 316)
@@ -207,7 +206,6 @@ end
 list = ns.CreateSetList({
     parent = panel,
     navWindow = focus,
-    emptyText = EMPTY_TEXT,
     width = LIST_WIDTH,
     -- B hands the gamepad back to the Character window.
     backLabel = ns.GameString("BACK", "Back"),
@@ -669,7 +667,7 @@ ns.dockedBackground = background
 local FRAME_FOCUS_RIGHT = 2
 local EQUIPMENT_TAB = "PaperDollSidebarTab2"
 local SHORTCUT_GLYPH_SIZE = 34
-local SHORTCUT_LABEL = "Equipment Manager"
+local SHORTCUT_LABEL = ns.GameString("PAPERDOLL_EQUIPMENTMANAGER", "Equipment Manager")
 
 local shortcut = CreateFrame("Button", "EquipmentManagerForGamepadShortcut", UIParent)
 shortcut:SetFrameStrata("DIALOG")
@@ -692,7 +690,7 @@ local shortcutMode, SetShortcut
 shortcut:SetScript("OnClick", function()
     if Focus() then SetShortcut(nil) end
 end)
-ns.shortcutHint = shortcut
+ns.shortcutHint, ns.shortcutText = shortcut, shortcutText
 
 -- Whether Blizzard's cursor sits over the right side. Blizzard only switches
 -- its focus (and footer) to the right when the cursor leaves an equipment

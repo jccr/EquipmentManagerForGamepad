@@ -132,6 +132,12 @@ can't be started from addon code) returns the gamepad bar slot.
 read back with `GetActionInfo`: anything but "equipmentset" shows the
 game's "couldn't bind" message.
 
+**Text.** Every label and message is one of Blizzard's own strings
+(`ns.GameString`), so it follows the game's language. Check new names in the
+GlobalStrings table on wago.tools for the current build, then add them to
+`GAME_STRINGS` in `test/fullload.js`: the suite fails on names that aren't
+listed, and on English left in a run with every string replaced.
+
 **Set icons in the bags and bank** (`BagIcons.lua`). `C_EquipmentSet.GetItemLocations`
 says which bag slot each of a set's items is in (unpacked with Blizzard's
 `EquipmentManager_GetLocationData`). A watcher on our own frame reads the

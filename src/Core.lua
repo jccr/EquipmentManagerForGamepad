@@ -24,6 +24,11 @@ function ns.Readable(value)
 end
 
 -- One of Blizzard's localized strings, or English when the client lacks it.
+-- All the addon's text comes from here, so it follows the game's language.
+-- Before using a name, check that the client has it: the GlobalStrings table
+-- on wago.tools, for this build (flag 1: in the game, not just the login
+-- screens). Names that don't exist fall back to English without an error.
+-- test/fullload.js lists the ones that were checked.
 function ns.GameString(name, fallback)
     local value = rawget(_G, name)
     if type(value) == "string" and value ~= "" then return value end

@@ -33,7 +33,6 @@ local _, ns = ...
 -- local list = ns.CreateSetList({
 --     parent = frame,         -- holds the list (position list.scroll in it)
 --     navWindow = frame,      -- GamepadKit FocusNav runs while it's shown
---     emptyText = "...",      -- shown when there are no sets
 --     width = 225,            -- optional (default ns.SET_LIST_WIDTH)
 --     onClose = function(),   -- B (and combat, while focused)
 --     backLabel = "Back",     -- optional: B's legend label (default Close)
@@ -68,7 +67,7 @@ local TICK_INSET = 12
 local ROW_GAP = 6
 ns.ROW_PITCH = ROW_HEIGHT + ROW_GAP
 ns.CARD_SPAN = CARD_LEFT + CARD_WIDTH
--- The cards centered, with room for the empty-list text. Blizzard's tab is
+-- The cards centered. Blizzard's tab is
 -- 233 wide inside its border.
 ns.SET_LIST_WIDTH = 225
 -- The card hangs 5 below its row.
@@ -78,13 +77,13 @@ local BOTTOM_MARGIN = CARD_HEIGHT - ROW_HEIGHT
 -- repeat what the list already says).
 local EQUIP_LABEL = ns.GameString("EQUIPSET_EQUIP", "Equip")
 local SAVE_LABEL = ns.GameString("SAVE", "Save")
-local BIND_LABEL = "Bind"
+local BIND_LABEL = ns.GameString("CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR", "Bind")
 
 -- Navigation items: the cards, then the New Set card (list.newItem).
 local NEW_LABEL = ns.GameString("PAPERDOLL_NEWEQUIPMENTSET", "New Set")
 -- View opens the More menu (name, icon and delete: MoreMenu.lua).
 local MORE_KEY = "PADBACK"
-local MORE_LABEL = "More"
+local MORE_LABEL = ns.GameString("CONTEXT_ACTION_LABEL_MORE_ACTIONS", "More")
 -- The footer legend, as GamepadKit's FocusNav draws it.
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
 
@@ -133,21 +132,20 @@ function List:Equip(set)
     ns.EquipSet(set)
 end
 
--- Asks, then saves. Says what happened, failures included.
+-- Asks, then saves. Quiet when it worked, as Blizzard's Save is.
 function List:Save()
     local set = self:SelectedSet()
     if not (set and self.opts.onConfirm) then return end
     if InCombatLockdown() then
-        ns.Message(ns.GameString("ERR_NOT_IN_COMBAT", "You can't do that while in combat."), true)
+        ns.Message(ns.GameString("ERR_NOT_IN_COMBAT", "You can't do that while in combat"), true)
         return
     end
     local question = ns.SetQuestion("CONFIRM_SAVE_EQUIPMENT_SET", "Would you like to save the equipment set %s?", set)
     self.opts.onConfirm(question, function()
         if ns.SaveSet(set) then
             Play("IG_CHARACTER_INFO_TAB")
-            ns.Message(set.name .. ": " .. ns.GameString("SAVED", "Saved"))
         else
-            ns.Message("Couldn't save " .. set.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
+            ns.SetFailed(set)
         end
     end)
 end
@@ -334,17 +332,16 @@ function List:Populate(fresh)
             if set.isEquipped and not worn then worn = index end
         end
     end
-    self.empty:SetShown(count == 0)
-    -- The New Set card goes after the cards, or under the empty-list text.
-    local top, rows = 0, count
+    -- The New Set card goes after the cards. With no sets it's the only one:
+    -- Blizzard's empty list has no text either.
+    local rows = count
     if self.newRow then
-        if count == 0 then top = self:EmptyHeight() + ROW_GAP end
         self.newRow:ClearAllPoints()
-        self.newRow:SetPoint("TOPLEFT", self.content, "TOPLEFT", self.cardsLeft, -(top + count * ns.ROW_PITCH))
+        self.newRow:SetPoint("TOPLEFT", self.content, "TOPLEFT", self.cardsLeft, -count * ns.ROW_PITCH)
         self.newRow:Show()
         rows = count + 1
     end
-    self.content:SetHeight(math.max(1, top + rows * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
+    self.content:SetHeight(math.max(1, rows * ns.ROW_PITCH - ROW_GAP + BOTTOM_MARGIN))
     self.count = count
     self.canBind = ns.CanBindToGamepadBar()
     self:SetNeighbors(count)
@@ -354,13 +351,8 @@ function List:Populate(fresh)
     return count
 end
 
-function List:EmptyHeight()
-    return 8 + math.max(60, self.empty:GetStringHeight() or 0)
-end
-
--- The height the list needs: the cards, or the empty-list text.
+-- The height the cards need.
 function List:Height()
-    if self.count == 0 and not self.newRow then return self:EmptyHeight() end
     return self.content:GetHeight()
 end
 
@@ -413,13 +405,6 @@ function ns.CreateSetList(opts)
         frame:SetVerticalScroll(math.max(0, math.min(offset, range)))
     end)
     list.scroll, list.content = scroll, content
-
-    list.empty = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    list.empty:SetWidth(width)
-    list.empty:SetJustifyH("CENTER")
-    list.empty:SetPoint("TOP", content, "TOP", 0, -4)
-    list.empty:SetText(opts.emptyText or "")
-    list.empty:Hide()
 
     list.cardsLeft = math.max(0, math.floor((width - ns.CARD_SPAN) / 2))
     for index = 1, MAX_SETS do list:CreateRow(index) end

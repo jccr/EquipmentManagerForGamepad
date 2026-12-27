@@ -115,7 +115,7 @@ local function CreateRow(name, label)
     row:SetScript("OnEnter", function() row.hovered = true nav:Update() end)
     row:SetScript("OnLeave", function() row.hovered = false nav:Update() end)
     rows[#rows + 1] = row
-    nav:AddItem({ kind = "button", anchor = row, offset = 2, secureButton = name, label = "Select", noScroll = true })
+    nav:AddItem({ kind = "button", anchor = row, offset = 2, secureButton = name, label = ns.GameString("ACTION_LABEL_SELECT", "Select"), noScroll = true })
     return row
 end
 local rename = CreateRow("EquipmentManagerForGamepadMoreRename", RENAME_LABEL)
@@ -262,7 +262,7 @@ delete:SetScript("PostClick", function()
         ns.OpenConfirm(ns.SetQuestion(DELETE_DIALOG, "Are you sure you want to delete the equipment set %s?", doomed),
             function()
                 if not ns.DeleteSet(doomed) then
-                    ns.Message("Couldn't delete " .. doomed.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
+                    ns.SetFailed(doomed)
                 end
             end, onClosed)
     end

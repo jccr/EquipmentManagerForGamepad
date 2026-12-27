@@ -34,6 +34,84 @@ function load({ L, check, run }, before) {
   }
 }
 
+// Blizzard's strings the addon uses. Each was found in the GlobalStrings table
+// of build 1.60.1.71619 (wago.tools, 2026-12-27), marked for use in the game.
+// A name that isn't there would quietly stay English in every language.
+const GAME_STRINGS = [
+  'ACTION_LABEL_CHANGE_NAME_AND_ICON_FOR_SET', 'ACTION_LABEL_DELETE_SET',
+  'ACTION_LABEL_SELECT', 'BACK',
+  'CANCEL', 'CLOSE',
+  'COMMUNITIES_CREATE', 'COMMUNITIES_CREATE_DIALOG_ICON_SELECTION_BUTTON',
+  'CONFIRM_DELETE_EQUIPMENT_SET', 'CONFIRM_SAVE_EQUIPMENT_SET',
+  'CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR', 'CONTEXT_ACTION_LABEL_MORE_ACTIONS',
+  'EQUIPMENT_SETS_CANT_RENAME', 'EQUIPMENT_SETS_TOO_MANY',
+  'EQUIPSET_EQUIP', 'ERR_CLIENT_LOCKED_OUT',
+  'ERR_INTERNAL_ERROR', 'ERR_NOT_IN_COMBAT',
+  'FRAME_ACTION_CHANGE_PAGE', 'GAMEPAD_BIND_FAILURE_GENERIC_FAIL',
+  'GAMEPAD_BIND_FAILURE_INVALID_STANDARD_SLOT', 'GAMEPAD_EDIT_FRAME_BIND_INFO_FRAME_BIND_INSTRUCTION',
+  'NO',
+  'PAPERDOLL_EQUIPMENTMANAGER', 'PAPERDOLL_NEWEQUIPMENTSET',
+  'PROMPT_TOGGLE_CATEGORY', 'SAVE',
+  'YES',
+];
+for (const f of files) {
+  const text = fs.readFileSync(path.join(addonDir, f), 'utf8');
+  for (const [, name] of text.matchAll(/(?:GameString|SetQuestion|Text)\(\s*"([A-Z_0-9]+)"/g))
+    if (!GAME_STRINGS.includes(name)) throw new Error(f + ': ' + name + ' is not in GAME_STRINGS: check that the game has it');
+}
+
+// Another language: every string reads <NAME>, so any English left shows.
+const t = newState();
+load(t, GAME_STRINGS.map(n => `${n} = "<${n}>${/^CONFIRM_/.test(n) ? ' %s' : ''}"`).join('\n'));
+t.run(`
+local function check(what, text)
+  local rest = tostring(text):gsub("<[A-Z_0-9]+>", ""):gsub("Tank", "")
+  -- What's left may be button names standing in for their art.
+  for _, key in ipairs({ "View", "LB", "RB" }) do rest = rest:gsub(key, "") end
+  if type(text) ~= "string" or not text:find("<", 1, true) or rest:find("%a%a") then
+    error("not in the game's language: " .. what .. ": " .. tostring(text))
+  end
+  io.write("ok    language: ", what, "\\n")
+end
+local list, more = NS.dockedList, NS.moreMenu
+PAD_ACTIVE, GAMEPAD_UI, GAMEPAD_BAR, CHARACTER_TAB_OPEN = true, true, true, true
+SETS = { { id = 1, name = "Tank" } }
+Frame()
+check("set footer", list.nav.legend.text:GetText())
+Press("PAD4"); Release("PAD4")
+check("save question", more.confirm.text:GetText())
+check("yes", EquipmentManagerForGamepadConfirmYes.text:GetText())
+check("no", EquipmentManagerForGamepadConfirmNo.text:GetText())
+C_EquipmentSet.SaveEquipmentSet = function() error("nope") end
+Press("PAD1")
+check("failed save", MESSAGES[#MESSAGES])
+Press("PADBACK")
+check("menu rows", more.rows[1].text:GetText() .. more.rows[2].text:GetText())
+check("menu footer", more.nav.legend.text:GetText())
+Press("PADDDOWN"); Press("PAD1")
+check("delete question", more.confirm.text:GetText())
+Press("PAD2"); Press("PADDDOWN")
+check("New Set footer", list.nav.legend.text:GetText())
+check("New Set card", list.newRow.text:GetText())
+Press("PAD2")
+SMARTNAV_BUTTON = { GetCenter = function() return 380, 700 end }
+CharacterFrame.RightPaneToggleButton = SMARTNAV_BUTTON
+Frame()
+local found
+for _, f in ipairs(FRAMES) do if f == NS.shortcutHint then found = f end end
+check("Y prompt", found and found:IsShown() and NS.shortcutText:GetText())
+local popup = CreateFrame("Frame", "GearManagerPopupFrame")
+popup.mode, popup.iconDataProvider = 1, {}
+popup.GetNumIcons = function() return 20 end
+popup.GetIconByIndex = function(_, i) return i end
+popup.BorderBox = { CancelButton = CreateFrame("Button"), IconSelectorEditBox = CreateFrame("EditBox") }
+popup.BorderBox.IconSelectorEditBox.GetText = function() return "Tank" end
+Frame()
+check("new set window footer", NS.popupNav.legend.text:GetText())
+Press("PAD4")
+check("name taken", MESSAGES[#MESSAGES])
+`, 'language');
+
 const s = newState();
 load(s, '');
 for (const f of files) console.log('loaded', f);
@@ -141,7 +219,7 @@ expect("B: not saved, back on the set", SAVED == nil and not SC:IsShown() and DF
 MESSAGES = {}
 PressY(); Press("PAD1")
 expect("A saves Tank", SAVED and SAVED.id, 11)
-expect("and says so", MESSAGES[#MESSAGES], "Tank: Saved")
+expect("and stays quiet, as Blizzard's does", #MESSAGES, 0)
 expect("back on the set after saving", not SC:IsShown() and DF:IsShown() and Focus(), "Tank")
 expect("saved with Tank's own ignored slots", SAVED and SAVED.ignored, "4,19")
 expect("the earlier marks are put back", IGNORE_MARKS[2] == true and IGNORE_MARKS[4] == nil, true)
@@ -158,7 +236,7 @@ local realSave = C_EquipmentSet.SaveEquipmentSet
 C_EquipmentSet.SaveEquipmentSet = function() error("nope") end
 MESSAGES = {}
 PressY(); Press("PAD1")
-expect("a failed save says so", MESSAGES[#MESSAGES]:find("Couldn't save Tank", 1, true) ~= nil, true)
+expect("a failed save says so", MESSAGES[#MESSAGES], "Tank: Internal Error")
 C_EquipmentSet.SaveEquipmentSet = realSave
 NS.lastError = nil
 NextFrame()
@@ -543,7 +621,7 @@ expect("popup: a click can't take it back while it's open", DF:IsShown(), false)
 local P = NS.popupNav
 local function State() local top, cursor, picked, count = P.State() return top, cursor, picked, count end
 expect("popup: our footer under it", P.legend:IsShown(), true)
-expect("popup: footer", P.legend.text:GetText(), "LBRB Page      A Pick Icon      Y Create      B Cancel")
+expect("popup: footer", P.legend.text:GetText(), "LBRB Change Page      A Select      Y Create      B Cancel")
 expect("popup: our grid over Blizzard's", P.grid:IsShown(), true)
 local _, cursor0, picked0, count0 = State()
 expect("popup: Blizzard's own icons", count0, 153)
@@ -656,7 +734,7 @@ expect("rename: Blizzard's window opens, the menu closes", GearManagerPopupFrame
 Frame()
 expect("rename: our name box holds the set's name", P.nameBox:IsShown() and P.nameBox:GetText(), "Raid")
 expect("rename: on the set's icon", select(2, State()) .. "," .. tostring(select(3, State())), "40,spell_40")
-expect("rename: Y saves", P.legend.text:GetText(), "LBRB Page      A Pick Icon      Y Save      B Cancel")
+expect("rename: Y saves", P.legend.text:GetText(), "LBRB Change Page      A Select      Y Save      B Cancel")
 local count = #SETS
 P.nameBox:SetText("Farm")
 Press("PAD4")
@@ -736,7 +814,7 @@ Frame()
 expect("no sets: shown", D:IsShown(), true)
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
 expect("no sets: the list keeps the gamepad, on New Set", DF:IsShown() and DL.nav.index == DL.newItem, true)
-expect("no sets: empty text", DL.empty:IsShown(), true)
+expect("no sets: New Set takes the first card's place", DL.newRow:IsShown() and DL.newRow.point[5], 0)
 CHARACTER_TAB_OPEN = false
 Frame()
 CHARACTER_TAB_OPEN = true

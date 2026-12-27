@@ -15,6 +15,8 @@
 
 ### Changed
 
+- **It speaks the game's language.** All labels, messages and questions now
+  use the game's own text, so they follow your language setting.
 - **Saving asks with a Yes/No dialog**: A for Yes, B for No. Pressing Y twice
   is gone.
 

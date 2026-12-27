@@ -140,6 +140,12 @@ function ns.SetQuestion(name, fallback, set)
     return ok and text or question
 end
 
+-- A set couldn't be saved or deleted. The details stay in ns.lastError: they
+-- come from the game in English.
+function ns.SetFailed(set)
+    ns.Message(set.name .. ": " .. ns.GameString("ERR_INTERNAL_ERROR", "Internal Error"), true)
+end
+
 -- Puts a set on the mouse cursor, to drop on an action bar.
 function ns.PickupSet(set)
     if InCombatLockdown() or not (set and Api("PickupEquipmentSet")) then return end
@@ -182,7 +188,7 @@ function ns.BindSet(set, onDone)
             if bound then
                 ns.Message(set.name .. ": " .. combo)
             else
-                ns.Message(ns.GameString("GAMEPAD_BIND_FAILURE_GENERIC_FAIL", "Couldn't bind it there."), true)
+                ns.Message(ns.GameString("GAMEPAD_BIND_FAILURE_GENERIC_FAIL", "Failed to bind action to gamepad slot."), true)
             end
             Done(bound)
         end,
