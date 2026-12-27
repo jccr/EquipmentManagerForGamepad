@@ -88,45 +88,63 @@ end
 -- in game, 2026-12-06): the half scale stays.
 local GLOW_SCALE = 0.5
 local GLOW_COLORS = { { 1, 0.9, 0.4 }, { 0, 0, 0 }, { 0.3, 0.5, 1 } }
-local glow = CreateFrame("Frame", "EquipmentManagerForGamepadDockedGlow", panel)
-glow:SetScale(GLOW_SCALE)
-glow:SetPoint("TOPLEFT", background, "TOPLEFT", -8 / GLOW_SCALE, 10 / GLOW_SCALE)
-glow:SetPoint("BOTTOMRIGHT", background, "BOTTOMRIGHT", 7 / GLOW_SCALE, -4 / GLOW_SCALE)
 local hasGlow = Kit.AtlasExists(GLOW_ATLAS)
-local glowTextures = {}
-for sublevel, blend in ipairs({ "BLEND", "ADD", "ADD" }) do
-    local texture = glow:CreateTexture(nil, "BACKGROUND", nil, sublevel)
-    texture:SetAllPoints()
-    if hasGlow then texture:SetAtlas(GLOW_ATLAS) end
-    texture:SetBlendMode(blend)
-    glowTextures[sublevel] = texture
-end
-glow:Hide()
 
 local function CVarNumber(name)
     local get = (C_CVar and C_CVar.GetCVar) or GetCVar
     return get and tonumber(get(name))
 end
 
-local function ShowGlow()
-    if not hasGlow then return end
-    local color = GLOW_COLORS[CVarNumber("GamepadFocusStateColor") or 1]
-    if color then
-        for _, texture in ipairs(glowTextures) do texture:SetVertexColor(color[1], color[2], color[3]) end
+-- Around a menu background; hidden until glow:ShowGlow(). The More menu
+-- (MoreMenu.lua) has one too. Returns the glow and its textures.
+function ns.CreateMenuGlow(parent, name, around)
+    local frame = CreateFrame("Frame", name, parent)
+    frame:SetScale(GLOW_SCALE)
+    frame:SetPoint("TOPLEFT", around, "TOPLEFT", -8 / GLOW_SCALE, 10 / GLOW_SCALE)
+    frame:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", 7 / GLOW_SCALE, -4 / GLOW_SCALE)
+    local textures = {}
+    for sublevel, blend in ipairs({ "BLEND", "ADD", "ADD" }) do
+        local texture = frame:CreateTexture(nil, "BACKGROUND", nil, sublevel)
+        texture:SetAllPoints()
+        if hasGlow then texture:SetAtlas(GLOW_ATLAS) end
+        texture:SetBlendMode(blend)
+        textures[sublevel] = texture
     end
-    glow:SetAlpha(CVarNumber("GamepadFocusStateOpacity") or 1)
-    glow:Show()
+    frame:Hide()
+    function frame:ShowGlow()
+        if not hasGlow then return end
+        local color = GLOW_COLORS[CVarNumber("GamepadFocusStateColor") or 1]
+        if color then
+            for _, texture in ipairs(textures) do texture:SetVertexColor(color[1], color[2], color[3]) end
+        end
+        self:SetAlpha(CVarNumber("GamepadFocusStateOpacity") or 1)
+        self:Show()
+    end
+    return frame, textures
 end
+local glow, glowTextures = ns.CreateMenuGlow(panel, "EquipmentManagerForGamepadDockedGlow", background)
 
 -- FocusNav runs on this layer: shown means the list has the gamepad, and
 -- the glow shows so you can see which side has the D-pad.
 local focus = CreateFrame("Frame", "EquipmentManagerForGamepadDockedFocus", panel)
 focus:SetAllPoints(panel)
 focus:Hide()
-focus:SetScript("OnShow", ShowGlow)
+focus:SetScript("OnShow", function() glow:ShowGlow() end)
 focus:SetScript("OnHide", function() glow:Hide() end)
 
 local list, Focus, Release
+-- Set while something opened from the More menu (the menu itself, a delete
+-- dialog, the name and icon window) has the gamepad: the list takes it back
+-- when that's gone.
+local resumeAfterMore = false
+local function ResumeAfterMore()
+    if not resumeAfterMore then return end
+    if InCombatLockdown() or not panel:IsShown() then
+        resumeAfterMore = false
+    elseif Focus(list.selected) then
+        resumeAfterMore = false
+    end
+end
 
 -- X Bind closes the Character window first. While it's open its gamepad
 -- navigation keeps LB/RB (its tabs) and the D-pad, so Blizzard's bar paging
@@ -179,12 +197,25 @@ list = ns.CreateSetList({
     onDownFromLast = function() return LeaveUnlessHidden() end,
     onUpFromFirst = function() return LeaveUnlessHidden() end,
     -- Clicking a set gives the list the gamepad, on that set.
-    onRowClick = function(index) Focus(index) end,
+    onRowClick = function(index)
+        ns.CloseMoreMenu()
+        Focus(index)
+    end,
     newSetButton = newSet:GetName(),
     -- X: close the Character window, then bind (see closeAndBind).
     keyTargets = function()
         if not (list and list.canBind and CloseButton()) then return nil end
         return { PAD3 = closeAndBind:GetName() }
+    end,
+    -- The More menu takes the gamepad until it, and what it opened, close.
+    onMore = function(set, card)
+        focus:Hide()
+        resumeAfterMore = true
+        local opened = ns.OpenMoreMenu(set, card, function(resume)
+            resumeAfterMore = resume
+            ResumeAfterMore()
+        end)
+        if not opened then ResumeAfterMore() end
     end,
     -- The bind prompt takes the gamepad while it's up; the list gets it
     -- back on the same set if the tab is still open.
@@ -238,7 +269,7 @@ end
 -- Gives the list the gamepad (out of combat, with sets to choose from).
 Focus = function(startItem)
     if InCombatLockdown() or not panel:IsShown() or not Kit.IsGamepadActive() or not list:HasItems()
-        or PopupOpen() then
+        or PopupOpen() or ns.MoreMenuBusy() then
         return false
     end
     if not focus:IsShown() then
@@ -374,6 +405,8 @@ local function UIRect(region)
     local toUI = region:GetEffectiveScale() / UIParent:GetEffectiveScale()
     return left * toUI, right * toUI, top * toUI, bottom * toUI
 end
+
+ns.UIRect = UIRect
 
 local function CopyTexture(copy, original)
     local atlas = original.GetAtlas and original:GetAtlas()
@@ -639,7 +672,7 @@ local function WantedShortcut()
     if InCombatLockdown() or not GamepadUIOn() then return nil end
     if focus:IsShown() or not RightSideHasCursor() then return nil end
     local popup = rawget(_G, "GearManagerPopupFrame")
-    if popup and popup:IsShown() then return nil end
+    if popup and popup:IsShown() or ns.MoreMenuBusy() then return nil end
     if panel:IsShown() then
         return list:HasItems() and "focus" or nil
     end
@@ -711,6 +744,8 @@ local function Dock()
 end
 
 local function Undock()
+    resumeAfterMore = false
+    ns.CloseMoreMenu()
     focus:Hide()
     panel:Hide()
     ns.HideTooltip()
@@ -734,6 +769,7 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
         Undock()
     end
     if PopupOpen() and focus:IsShown() then Release() end
+    ResumeAfterMore()
     -- Blizzard's cursor on its (covered) New Set button, where you can't see
     -- it (after the popup closes, say): the list takes the gamepad on our New
     -- Set button instead. Not when you've just left the list (B, Left) with
@@ -742,7 +778,7 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
     onNewSet = read and onNewSet or false
     if not onNewSet then leftOnNewSet = false end
     if panel:IsShown() and not focus:IsShown() and list:HasItems() and not PopupOpen()
-        and onNewSet and not leftOnNewSet and list.newItem then
+        and not ns.MoreMenuBusy() and onNewSet and not leftOnNewSet and list.newItem then
         Focus(list.newItem)
     end
     local read, mode = pcall(WantedShortcut)

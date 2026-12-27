@@ -25,6 +25,12 @@ local _, ns = ...
 -- C_EquipmentSet.CreateEquipmentSet / ModifyEquipmentSet change only the
 -- saved sets. What Blizzard's Okay would refuse (a name already taken, too
 -- many sets) leaves the popup open with a message.
+--
+-- The More menu's "change name and icon" comes here too (ns.EditSetInPopup):
+-- it opens the popup through New Set, and while it's open we treat it as
+-- editing that set. The popup itself still thinks it's making a new one, and
+-- Enter in its name box would create it. So a name box of our own covers
+-- Blizzard's then, holding the set's name, and Enter in it only stops typing.
 local Kit = ns.GamepadKit
 local LEGEND_GLYPH_SIZE, LEGEND_SPACER = 34, "      "
 -- Blizzard's grid (IconSelectorPopupFrameTemplate: 494x361, 10 across,
@@ -83,6 +89,8 @@ local chevron = Kit.CreateChevron(grid)
 -- and the icon picked (nil: Blizzard's own selection stands).
 local top, cursor, picked = 1, 1, nil
 local cells = {}
+-- The set the More menu opened the popup for ({ id, name, icon }), or nil.
+local editing
 
 -- A thin scroll position bar at the right.
 local track = grid:CreateTexture(nil, "ARTWORK")
@@ -297,12 +305,24 @@ local function Modes()
 end
 
 local function IsNew(popup)
+    if editing then return false end
     return not (popup and popup.mode ~= nil and popup.mode ~= Modes().New)
 end
 
+-- Our name box, over Blizzard's while editing from the More menu. Blizzard's
+-- draws the border under it (IconSelectorPopupFrameTemplate: ChatFontNormal,
+-- 16 letters).
+local nameBox = CreateFrame("EditBox", "EquipmentManagerForGamepadNameBox", owner)
+nameBox:SetAutoFocus(false)
+nameBox:SetFontObject("ChatFontNormal")
+nameBox:SetMaxLetters(16)
+nameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+nameBox:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+nameBox:Hide()
+
 local function TypedName(popup)
     local box = popup and popup.BorderBox
-    local edit = box and box.IconSelectorEditBox
+    local edit = editing and nameBox or box and box.IconSelectorEditBox
     local ok, text = pcall(function() return edit:GetText() end)
     if not ok or type(text) ~= "string" then return "" end
     return (text:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -327,7 +347,7 @@ local function NameToSave(popup)
     local typed = TypedName(popup)
     if typed ~= "" then return typed end
     if IsNew(popup) then return SuggestedName() end
-    return popup.origName
+    return editing and editing.name or popup.origName
 end
 
 local function SelectedIcon(popup)
@@ -353,7 +373,12 @@ local function PlanSave(popup)
         end
         return { new = true, name = name, icon = SelectedIcon(popup) }
     end
-    local id = popup.origName and C_EquipmentSet.GetEquipmentSetID(popup.origName)
+    local id
+    if editing then
+        id = editing.id
+    else
+        id = popup.origName and C_EquipmentSet.GetEquipmentSetID(popup.origName)
+    end
     if not id then return nil end
     if existing and existing ~= id then
         return nil, "A set named " .. name .. " already exists."
@@ -435,12 +460,38 @@ end
 
 local shownFilter
 
+-- The set's name in our box, selected so typing replaces it, and its icon
+-- picked, as Blizzard's Edit does (GearManagerPopupFrameMixin:Update).
+local function OpenEditing(popup)
+    picked = editing.icon
+    local ok, index = pcall(popup.GetIndexOfIcon, popup, editing.icon)
+    if ok and type(index) == "number" then cursor = index end
+    local edit = popup.BorderBox and popup.BorderBox.IconSelectorEditBox
+    if not edit then return end
+    nameBox:ClearAllPoints()
+    nameBox:SetAllPoints(edit)
+    -- Reopened after combat: what you typed stays.
+    if not editing.named then
+        editing.named = true
+        nameBox:SetText(editing.name)
+    end
+    nameBox:Show()
+    nameBox:SetFocus()
+    nameBox:HighlightText()
+end
+
+-- From the More menu, just before it opens the popup.
+function ns.EditSetInPopup(set)
+    editing = set and { id = set.id, name = set.name, icon = set.icon } or nil
+end
+
 local function Open(popup)
     picked = nil
     shownFilter = Filter()
     local selected = popup.GetSelectedIndex and popup:GetSelectedIndex()
     cursor = type(selected) == "number" and selected or 1
     top = 1
+    if editing then OpenEditing(popup) end
     grid:ClearAllPoints()
     grid:SetAllPoints(popup.IconSelector or popup)
     local area = popup.BorderBox and popup.BorderBox.SelectedIconArea
@@ -462,6 +513,7 @@ end
 
 local function Close()
     Bind(false)
+    nameBox:Hide()
     grid:Hide()
     preview:Hide()
     legend:Hide()
@@ -490,6 +542,9 @@ owner:SetScript("OnUpdate", function(_, elapsed)
     sinceCheck = sinceCheck + elapsed
     if sinceCheck < 0.1 then return end
     sinceCheck = 0
+    -- Editing lasts as long as the popup is open.
+    local popup = Popup()
+    if editing and not (popup and popup:IsShown()) then editing = nil end
     local ok, want = pcall(Wanted)
     want = ok and want
     if want and not grid:IsShown() then
@@ -512,12 +567,13 @@ owner:RegisterEvent("PLAYER_REGEN_DISABLED")
 owner:SetScript("OnEvent", function()
     bound = false
     ClearOverrideBindings(owner)
+    nameBox:Hide()
     grid:Hide()
     preview:Hide()
     legend:Hide()
     placeholder:Hide()
 end)
 ns.popupNav = {
-    legend = legend, chevron = chevron, grid = grid, placeholder = placeholder,
+    legend = legend, chevron = chevron, grid = grid, placeholder = placeholder, nameBox = nameBox,
     State = function() return top, cursor, picked, Count() end,
 }

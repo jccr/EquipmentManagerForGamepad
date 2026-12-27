@@ -7,6 +7,11 @@
 - **Set icons in your bags and bank.** Gear that belongs to one of your sets shows
   that set's icon in its bottom right corner, so you can tell at a glance
   what not to sell. An item in several sets shows the first one in the list.
+- **More menu.** Press **View** on a set to open it:
+  - **Change its name and icon**, in the game's own window. Your gear in the
+    set stays as it is.
+  - **Delete it.** The game asks first: A for Yes, B for No. This replaces
+    holding View.
 
 ## 1.0.0
 

@@ -15,6 +15,7 @@ Core.lua
 GearSets.lua
 SetList.lua
 Docked.lua
+MoreMenu.lua
 Popup.lua
 BagIcons.lua
 Events.lua

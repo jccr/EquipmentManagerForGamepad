@@ -36,7 +36,7 @@ as of the current Gamepad beta support.
 | A | Equip |
 | Y | Save what you're wearing (press again to confirm) |
 | X | Bind to a gamepad action bar button |
-| Hold View | Delete |
+| View | More: change the name and icon, or delete |
 | B | Back to the Character window |
 
 The last card, **New Set**, opens the game's icon picker: D-pad browses,

@@ -455,3 +455,5 @@ BankFrame.BankPanel = CreateFrame("Frame")
 BankFrame.BankPanel.pool = {}
 function BankFrame.BankPanel:IsVisible() return BANK_OPEN end
 function BankFrame.BankPanel:EnumerateValidItems() return pairs(self.pool) end
+
+function Widget:HighlightText() self.highlighted = true end

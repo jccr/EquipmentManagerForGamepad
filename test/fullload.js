@@ -91,7 +91,7 @@ PAD_ACTIVE, GAMEPAD_UI = true, true
 OpenTab()
 expect("opens with the tab", D:IsShown(), true)
 expect("cards in Blizzard's order, worn ticked and selected", Rows(), "Healing*>,Tank,Fishing")
-expect("worn set: no Equip, Save still offered; no Bind without the gamepad bar", Legend(), "Y Save      View Hold to Delete      B Back")
+expect("worn set: no Equip, Save still offered; no Bind without the gamepad bar", Legend(), "Y Save      View More      B Back")
 expect("focus starts on the worn set", Focus(), "Healing")
 expect("navigation holds the D-pad", OVERRIDES.PADDDOWN ~= nil and OVERRIDES.PAD1 ~= nil, true)
 
@@ -101,7 +101,7 @@ expect("down: next card", Focus(), "Tank")
 expect("moving selects", Rows(), "Healing*,Tank>,Fishing")
 Press("PADDRIGHT")
 expect("Right on a card stays", Focus(), "Tank")
-expect("legend: the face buttons for the focused set", Legend(), "A Equip      Y Save      View Hold to Delete      B Back")
+expect("legend: the face buttons for the focused set", Legend(), "A Equip      Y Save      View More      B Back")
 Press("PADDDOWN"); Press("PADDDOWN")
 expect("down past the last card: New Set", Focus(), "new")
 Press("PADDUP")
@@ -120,13 +120,13 @@ expect("A on a card equips it, the list stays", EQUIPPED == 11 and D:IsShown() a
 SETS[2].equipped, SETS[1].equipped = false, true
 ev("EQUIPMENT_SWAP_FINISHED", true, 11); NextFrame()
 expect("tick follows the swap, selection kept", Rows(), "Healing,Tank*>,Fishing")
-expect("now worn: no Equip, Save still offered", Legend(), "Y Save      View Hold to Delete      B Back")
+expect("now worn: no Equip, Save still offered", Legend(), "Y Save      View More      B Back")
 
 -- Save: the flyouts changed a piece, so Tank isn't fully worn any more.
 SETS[1].equipped = false
 IGNORE_MARKS = { [2] = true } -- whatever Blizzard's pane had marked
 ev("PLAYER_EQUIPMENT_CHANGED"); NextFrame()
-expect("changed gear: Save offered", Legend(), "A Equip      Y Save      View Hold to Delete      B Back")
+expect("changed gear: Save offered", Legend(), "A Equip      Y Save      View More      B Back")
 MESSAGES = {}
 Press("PAD4")
 expect("first Y asks", SAVED == nil and #MESSAGES == 1 and MESSAGES[1]:find("again", 1, true) ~= nil, true)
@@ -399,30 +399,81 @@ expect("side panel combat: a click can't take it back", DF:IsShown(), false)
 expect("side panel combat: still shown", D:IsShown(), true)
 COMBAT = false
 
--- Hold View to delete: the ring fills; letting go early keeps the set.
+-- View opens the More menu on the focused set; B or View closes it.
+local MM = NS.moreMenu
 DL.rows[1]:Click()
-expect("delete: list has the gamepad", DF:IsShown(), true)
-expect("delete: the footer offers Hold to Delete", Legend(DL):find("Hold to Delete", 1, true) ~= nil, true)
-expect("delete: View is the list's", OVERRIDES.PADBACK ~= nil and OVERRIDES.PADBACK.owner == DF, true)
-expect("delete: the hold marker shows on the footer", DL.holdRing:IsShown(), true)
+expect("more: list has the gamepad", DF:IsShown(), true)
+expect("more: View is the list's", OVERRIDES.PADBACK ~= nil and OVERRIDES.PADBACK.owner == DF, true)
 local target = Focus(DL)
+local targetID = DL:SelectedSet().id
 local before = #SETS
-Press("PADBACK")
-expect("delete: holding fills the ring", DL.holdRing.holding, true)
-NOW = NOW + 0.5; NextFrame()
-Release("PADBACK")
-NOW = NOW + 1; NextFrame()
-expect("delete: let go early, nothing deleted", #SETS, before)
-expect("delete: the ring empties", DL.holdRing.holding, false)
-Press("PADBACK")
-NOW = NOW + 1; NextFrame()
-expect("delete: held for the full second, deleted", #SETS == before - 1 and DELETED ~= nil, true)
-expect("delete: the message names it", MESSAGES[#MESSAGES], target .. " deleted.")
-Release("PADBACK")
+Press("PADBACK"); Release("PADBACK")
+expect("more: the menu opens and stays after the release", MM.frame:IsShown(), true)
+expect("more: the list lets go of the gamepad", DF:IsShown(), false)
+expect("more: its rows", MM.rows[1].text:GetText() .. "," .. MM.rows[2].text:GetText(), "Change Name/Icon,Delete Set")
+expect("more: footer", MM.nav.legend.text:GetText(), "A Select      B Close")
+expect("more: first row lit", MM.rows[1].highlight:IsShown() and not MM.rows[2].highlight:IsShown(), true)
+expect("more: A goes to the secure row", OVERRIDES.PAD1.button, "EquipmentManagerForGamepadMoreRename")
+Frame()
+expect("more: no Y shortcut or list meanwhile", DF:IsShown() or NS.shortcutHint:IsShown(), false)
+Press("PAD2")
+expect("more: B closes it, back to the same set", not MM.frame:IsShown() and DF:IsShown() and Focus(DL), target)
+Press("PADBACK"); Press("PADBACK")
+expect("more: View closes it too", MM.frame:IsShown() == false and DF:IsShown(), true)
+
+-- Delete with a button in Blizzard's list: Blizzard's own dialog.
+local function OpenDelete() Press("PADBACK"); Press("PADDDOWN") end
+local clickedFor
+local row = CreateFrame("Button")
+row.setID = targetID
+row.DeleteButton = CreateFrame("Button")
+row.DeleteButton:SetScript("OnClick", function() clickedFor = row.setID NATIVE_DIALOG = true end)
+function PaperDollFrame.EquipmentManagerPane.ScrollBox:GetFrames() return { row } end
+function StaticPopup_Visible(which) if NATIVE_DIALOG and which == "CONFIRM_DELETE_EQUIPMENT_SET" then return "StaticPopup1", {} end end
+OpenDelete()
+expect("delete: second row lit", MM.rows[2].highlight:IsShown(), true)
+Press("PAD1")
+expect("delete: clicks Blizzard's button for this set", clickedFor, targetID)
+expect("delete: only Blizzard's dialog is up", MM.frame:IsShown() or MM.confirm:IsShown(), false)
+Frame()
+expect("delete: Blizzard's dialog has the gamepad", DF:IsShown() or OVERRIDES.PAD1 ~= nil, false)
+expect("delete: nothing deleted by us", #SETS, before)
+NATIVE_DIALOG = false
+Frame()
+expect("delete: No in Blizzard's dialog, back to the set", DF:IsShown() and Focus(DL), target)
+
+-- No button for the set (further down than Blizzard's list builds): ours.
+row.setID = 9999
+clickedFor = nil
+OpenDelete(); Press("PAD1")
+expect("delete: our dialog asks", MM.confirm:IsShown() and clickedFor == nil and MM.confirm.text:GetText():find(target, 1, true) ~= nil, true)
+Frame()
+expect("delete: it has A and B, the list doesn't", OVERRIDES.PAD1.button .. "," .. OVERRIDES.PAD2.button .. "," .. tostring(DF:IsShown()),
+  "EquipmentManagerForGamepadConfirmYes,EquipmentManagerForGamepadConfirmNo,false")
+Press("PAD2")
+expect("delete: B keeps the set", #SETS == before and not MM.confirm:IsShown() and DF:IsShown() and Focus(DL), target)
+OpenDelete(); Press("PAD1"); Press("PAD1")
+expect("delete: A deletes it", #SETS == before - 1 and DELETED, targetID)
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
-expect("delete: the card is gone", Rows(DL):find(target, 1, true), nil)
-SETS = { { id = 31, name = "Raid" }, { id = 32, name = "Farm", equipped = true } }
+expect("delete: the card is gone, the list has the gamepad", Rows(DL):find(target, 1, true) == nil and DF:IsShown(), true)
+SETS = { { id = 31, name = "Raid", icon = "spell_40" }, { id = 32, name = "Farm", equipped = true } }
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
+
+-- Combat closes the menu and doesn't hand the gamepad back.
+Press("PADBACK")
+for _, f in ipairs(FRAMES) do
+  if f.events.PLAYER_REGEN_DISABLED and f.scripts.OnEvent then f.scripts.OnEvent(f, "PLAYER_REGEN_DISABLED") end
+end
+expect("more: combat closes it, the list stays out", MM.frame:IsShown() or DF:IsShown(), false)
+Frame()
+expect("more: and later too", DF:IsShown(), false)
+-- Leaving the tab closes it.
+DL.rows[1]:Click()
+Press("PADBACK")
+CloseTab()
+expect("more: closes with the tab", MM.frame:IsShown() or D:IsShown(), false)
+OpenTab()
+DL.rows[1]:Click()
 
 -- Blizzard's New Set popup: the list stays, but lets go of the gamepad.
 expect("popup: list has the gamepad before", DF:IsShown(), true)
@@ -564,6 +615,39 @@ Frame()
 expect("popup closed: panel still there", D:IsShown(), true)
 expect("popup closed, cursor on the covered New Set: ours takes over", DF:IsShown() and DL.nav.index == DL.newItem, true)
 SMARTNAV_BUTTON = nil
+
+-- Change name and icon: through Blizzard's New Set window, which we treat
+-- as editing. Enter in its own name box would make a new set, so ours covers it.
+DL.rows[1]:Click()
+expect("rename: on the set", DF:IsShown() and Focus(DL), "Raid")
+function GearManagerPopupFrame:GetIndexOfIcon(icon) return tonumber(tostring(icon):match("^spell_(%d+)$")) end
+PaperDollFrame.EquipmentManagerPane.NewSet:SetScript("OnClick", function()
+  GearManagerPopupFrame.mode = 1
+  GearManagerPopupFrame.origName = ""
+  GearManagerPopupFrame:Show()
+end)
+NAME = "typed in Blizzard's box"
+Press("PADBACK"); Press("PAD1")
+expect("rename: Blizzard's window opens, the menu closes", GearManagerPopupFrame:IsShown() and not MM.frame:IsShown(), true)
+Frame()
+expect("rename: our name box holds the set's name", P.nameBox:IsShown() and P.nameBox:GetText(), "Raid")
+expect("rename: on the set's icon", select(2, State()) .. "," .. tostring(select(3, State())), "40,spell_40")
+expect("rename: Y saves", P.legend.text:GetText(), "LBRB Page      A Pick Icon      Y Save      B Cancel")
+local count = #SETS
+P.nameBox:SetText("Farm")
+Press("PAD4")
+expect("rename: a taken name is refused", SETS[1].name .. "," .. tostring(GearManagerPopupFrame:IsShown()), "Raid,true")
+P.nameBox:SetText("Raid Night")
+Press("PADDLEFT"); Press("PAD1"); Press("PAD4")
+expect("rename: the set changed, none added", #SETS == count and SETS[1].id .. SETS[1].name .. SETS[1].icon, "31Raid Nightspell_39")
+Frame(); ev("EQUIPMENT_SETS_CHANGED"); NextFrame()
+expect("rename: back on the set", DF:IsShown() and Focus(DL), "Raid Night")
+expect("rename: our name box goes", P.nameBox:IsShown(), false)
+-- The next New Set is a new one again.
+NAME = ""
+GearManagerPopupFrame:Show(); Frame()
+expect("rename: over, New Set creates again", P.legend.text:GetText():find("Create", 1, true) ~= nil and not P.nameBox:IsShown(), true)
+GearManagerPopupFrame:Hide(); Frame()
 
 -- Switching tabs or closing the Character window hides it.
 CHARACTER_TAB_OPEN = false

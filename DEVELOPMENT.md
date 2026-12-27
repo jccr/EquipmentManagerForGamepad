@@ -10,6 +10,7 @@ src/        the addon, exactly as it's installed (TOC and Lua)
   GearSets.lua   reading, equipping and binding sets (C_EquipmentSet)
   SetList.lua    the set list (cards, gamepad navigation)
   Docked.lua     the list in the Character window's Equipment Manager tab
+  MoreMenu.lua   View's menu on a set: name and icon, delete
   Popup.lua      gamepad controls for Blizzard's New Set / Edit popup
   BagIcons.lua   a set's icon on the bag and bank items that belong to it
   Events.lua     game events
@@ -77,6 +78,17 @@ icons read through the popup's `GetNumIcons`/`GetIconByIndex`). Y closes
 the popup through a secure click on its Cancel button, then creates or
 edits the set with `C_EquipmentSet`.
 
+**The More menu** (`MoreMenu.lua`). View on a set opens our own menu, drawn
+with the art and sizes of Blizzard's context menu: opening a real one from
+addon code taints the gamepad layer. Its rows are secure buttons.
+"Delete" clicks the hidden `DeleteButton` of that set in Blizzard's list, so
+Blizzard's own dialog asks. When its list has no button for the set
+(it only builds those that fit), a look-alike dialog asks. "Change
+Name/Icon" clicks Blizzard's New Set, since Edit can't be opened from
+outside, and `Popup.lua` treats the window as editing the set. Our own name
+box covers Blizzard's meanwhile, because Enter in Blizzard's would create a
+new set.
+
 It started out drawn over the empty list inside the tab. In game
 (2026-12-05) that panel, in the window's MEDIUM strata, drew nothing but
 the chevron (TOOLTIP strata). That held even at level 521, above every frame
@@ -123,6 +135,10 @@ buttons. This works with the mouse UI too.
 
 **Still to verify in game:**
 
+- More menu: Delete shows Blizzard's dialog (not our look-alike) for the
+  first sets, A and B answer it, and the list gets the gamepad back. No
+  "action blocked" errors after deleting or renaming.
+- More menu: our name box lines up with Blizzard's and takes the typing.
 - Set icons in the bags and bank: `GetItemLocations` answers as expected for every item, moving and sorting items keeps up, and the
   gamepad's bag actions (use, equip, sell) stay free of taint errors.
 - Whether thrown weapons stack on this client and can be in a set (the icon

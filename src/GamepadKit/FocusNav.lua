@@ -87,6 +87,8 @@ local function AddGlow(parent, target, frameLevel)
     layer:SetPoint("BOTTOMRIGHT", target, "BOTTOMRIGHT", pad, -pad)
 end
 
+Kit.AddGlow = AddGlow
+
 -- Blizzard's own chevron: the large gold one on the gamepad footer sheet,
 -- measured from the texture (no named atlas exists for it).
 local function CreateChevron(window)
