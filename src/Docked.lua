@@ -133,17 +133,27 @@ focus:SetScript("OnShow", function() glow:ShowGlow() end)
 focus:SetScript("OnHide", function() glow:Hide() end)
 
 local list, Focus, Release
--- Set while something opened from the More menu (the menu itself, a delete
--- dialog, the name and icon window) has the gamepad: the list takes it back
+-- Set while something the list opened (the More menu, a Yes/No dialog, the
+-- name and icon window) has the gamepad: the list takes it back
 -- when that's gone.
-local resumeAfterMore = false
-local function ResumeAfterMore()
-    if not resumeAfterMore then return end
+local resumeList = false
+local function ResumeList()
+    if not resumeList then return end
     if InCombatLockdown() or not panel:IsShown() then
-        resumeAfterMore = false
+        resumeList = false
     elseif Focus(list.selected) then
-        resumeAfterMore = false
+        resumeList = false
     end
+end
+-- Lets go of the gamepad for open(closed), which returns false if it couldn't.
+local function LendGamepad(open)
+    focus:Hide()
+    resumeList = true
+    local opened = open(function(resume)
+        resumeList = resume
+        ResumeList()
+    end)
+    if not opened then ResumeList() end
 end
 
 -- X Bind closes the Character window first. While it's open its gamepad
@@ -171,6 +181,19 @@ end
 local newSet = CreateFrame("Button", "EquipmentManagerForGamepadNewSet", UIParent, "SecureActionButtonTemplate")
 newSet:RegisterForClicks("AnyDown")
 newSet:SetAttribute("type", "click")
+
+-- Y asks before saving with Blizzard's own dialog. Its Save button works on
+-- the set selected in its own list, so this takes two of its buttons:
+-- pressing Y clicks the set there, letting go clicks Save, which shows the
+-- dialog. (A secure button makes one click per press or release; PreClick
+-- turns on both.) Blizzard turns its Save off for the set you're wearing, so
+-- it's turned on for that one click: that only redraws the button (its
+-- OnEnable, ThreeSliceButtonTemplate), and its OnClick doesn't check. When no
+-- dialog shows (Blizzard's list may have no button for the last sets), ours
+-- asks instead.
+local saveSet = CreateFrame("Button", "EquipmentManagerForGamepadSave", UIParent, "SecureActionButtonTemplate")
+saveSet:RegisterForClicks("AnyDown", "AnyUp")
+saveSet:SetAttribute("type", "click")
 
 local NewSetHasCursor
 -- Up from the first set, Down from New Set: hand the gamepad back, unless
@@ -203,19 +226,20 @@ list = ns.CreateSetList({
     end,
     newSetButton = newSet:GetName(),
     -- X: close the Character window, then bind (see closeAndBind).
-    keyTargets = function()
-        if not (list and list.canBind and CloseButton()) then return nil end
-        return { PAD3 = closeAndBind:GetName() }
+    -- Y on a set: Blizzard's Save (see saveSet).
+    keyTargets = function(item)
+        if not list or not item or item == list.items[list.newItem] then return nil end
+        local targets = { PAD4 = saveSet:GetName() }
+        if list.canBind and CloseButton() then targets.PAD3 = closeAndBind:GetName() end
+        return targets
     end,
     -- The More menu takes the gamepad until it, and what it opened, close.
     onMore = function(set, card)
-        focus:Hide()
-        resumeAfterMore = true
-        local opened = ns.OpenMoreMenu(set, card, function(resume)
-            resumeAfterMore = resume
-            ResumeAfterMore()
-        end)
-        if not opened then ResumeAfterMore() end
+        LendGamepad(function(closed) return ns.OpenMoreMenu(set, card, closed) end)
+    end,
+    -- So does the question before a save.
+    onConfirm = function(text, onYes)
+        LendGamepad(function(closed) return ns.OpenConfirm(text, onYes, closed) end)
     end,
     -- The bind prompt takes the gamepad while it's up; the list gets it
     -- back on the same set if the tab is still open.
@@ -310,6 +334,46 @@ newSet:SetScript("PreClick", function(self)
     if InCombatLockdown() then return end
     local pane = Pane()
     self:SetAttribute("clickbutton", pane and pane.NewSet or nil)
+end)
+
+local savePending, turnedOn
+local function StillOnPendingSet()
+    local selected = list:SelectedSet()
+    return savePending ~= nil and selected ~= nil and selected.id == savePending.id and focus:IsShown()
+end
+saveSet:SetScript("PreClick", function(self, _, down)
+    if InCombatLockdown() then return end
+    local pane, target = Pane(), nil
+    if down then
+        savePending = list:SelectedSet()
+        target = savePending and ns.BlizzardSetButton(savePending.id)
+    elseif StillOnPendingSet() and pane and ns.Readable(pane.selectedSetID) == savePending.id then
+        -- Only when the press did select this set there: Save must never ask
+        -- about another one.
+        target = pane.SaveSet
+        if target and not target:IsEnabled() then
+            target:Enable()
+            turnedOn = target
+        end
+    end
+    self:SetAttribute("useOnKeyDown", down and true or false)
+    self:SetAttribute("clickbutton", target)
+end)
+saveSet:SetScript("PostClick", function(_, _, down)
+    if turnedOn then
+        turnedOn:Disable()
+        turnedOn = nil
+    end
+    if down then return end
+    local still = StillOnPendingSet()
+    savePending = nil
+    if ns.GameDialogShown() then
+        -- The watcher gives the gamepad back once it's answered.
+        LendGamepad(function() return true end)
+    elseif still then
+        list:Save()
+    end
+    -- Else: moved to another set, or left the list, with Y held.
 end)
 
 -- Blizzard's own test for the gamepad UI, else a connected gamepad.
@@ -744,7 +808,7 @@ local function Dock()
 end
 
 local function Undock()
-    resumeAfterMore = false
+    resumeList = false
     ns.CloseMoreMenu()
     focus:Hide()
     panel:Hide()
@@ -769,7 +833,7 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
         Undock()
     end
     if PopupOpen() and focus:IsShown() then Release() end
-    ResumeAfterMore()
+    ResumeList()
     -- Blizzard's cursor on its (covered) New Set button, where you can't see
     -- it (after the popup closes, say): the list takes the gamepad on our New
     -- Set button instead. Not when you've just left the list (B, Left) with

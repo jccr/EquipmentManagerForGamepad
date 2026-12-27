@@ -238,13 +238,15 @@ function Release(key)
     local o = OVERRIDES[key]
     if not o then return false end
     local button = _G[o.button]
-    if button.scripts.OnClick then button.scripts.OnClick(button, "LeftButton", false) end
+    if button.clicks and #button.clicks == 2 then button:Click("LeftButton", false) end
     return true
 end
 function Press(key)
     local o = OVERRIDES[key]
     if not o then return false end
-    _G[o.button]:Click("LeftButton")
+    -- A button that only takes releases gets its click right away.
+    local button = _G[o.button]
+    button:Click("LeftButton", not (button.clicks and button.clicks[1] == "AnyUp"))
     return true
 end
 GAMEPAD_BAR = false
@@ -318,16 +320,20 @@ function Widget:IsEnabled() return not self.disabled end
 -- PreClick and PostClick, as the client's SecureActionButtonTemplate does).
 function Widget:SetAttribute(k, v) self.attributes = self.attributes or {}; self.attributes[k] = v end
 function Widget:GetAttribute(k) return self.attributes and self.attributes[k] end
-function Widget:Click(button)
+-- useOnKeyDown picks whether a secure button acts on the press (as here by
+-- default) or the release.
+function Widget:RegisterForClicks(...) self.clicks = { ... } end
+function Widget:Click(button, down)
     if self.disabled then return end
     button = button or "LeftButton"
-    if self.scripts.PreClick then self.scripts.PreClick(self, button, true) end
-    if self:GetAttribute("type") == "click" then
+    if down == nil then down = true end
+    if self.scripts.PreClick then self.scripts.PreClick(self, button, down) end
+    if self:GetAttribute("type") == "click" and down == (self:GetAttribute("useOnKeyDown") ~= false) then
         local target = self:GetAttribute("clickbutton")
         if target then target:Click(button) end
     end
-    if self.scripts.OnClick then self.scripts.OnClick(self, button, true) end
-    if self.scripts.PostClick then self.scripts.PostClick(self, button, true) end
+    if self.scripts.OnClick then self.scripts.OnClick(self, button, down) end
+    if self.scripts.PostClick then self.scripts.PostClick(self, button, down) end
 end
 function Widget:DoubleClick() if self.scripts.OnDoubleClick then self.scripts.OnDoubleClick(self, "LeftButton") end end
 

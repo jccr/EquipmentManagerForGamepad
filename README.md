@@ -34,7 +34,7 @@ as of the current Gamepad beta support.
 | --- | --- |
 | D-pad Up/Down | Pick a set |
 | A | Equip |
-| Y | Save what you're wearing (press again to confirm) |
+| Y | Save what you're wearing (asks first) |
 | X | Bind to a gamepad action bar button |
 | View | More: change the name and icon, or delete |
 | B | Back to the Character window |

@@ -32,6 +32,7 @@ local Kit = ns.GamepadKit
 local MORE_KEY = "PADBACK"
 ns.MORE_KEY = MORE_KEY
 local DELETE_DIALOG = "CONFIRM_DELETE_EQUIPMENT_SET"
+local SAVE_DIALOG = "CONFIRM_SAVE_EQUIPMENT_SET"
 -- MenuStyle1Mixin: the insets, the 20 extra width, 20 high rows.
 local INSET_LEFT, INSET_TOP, INSET_RIGHT, INSET_BOTTOM = 8, 8, 8, 15
 local WIDTH_PADDING, ROW_HEIGHT = 20, 20
@@ -141,26 +142,32 @@ end)
 -- ---------------------------------------------------------------------------
 -- Delete
 -- ---------------------------------------------------------------------------
--- Blizzard's delete button for a set, or nil when its list has none.
-local function FindDeleteButton(setID)
+-- Blizzard's own list button for a set (unseen: that list is empty on
+-- screen), or nil when it has none.
+function ns.BlizzardSetButton(setID)
     local pane = Pane()
     local scrollBox = pane and pane.ScrollBox
     if not (scrollBox and scrollBox.GetFrames) then return nil end
     local ok, frames = pcall(scrollBox.GetFrames, scrollBox)
     if not ok or type(frames) ~= "table" then return nil end
     for _, frame in ipairs(frames) do
-        if ns.Readable(frame.setID) == setID and frame.DeleteButton then return frame.DeleteButton end
+        if ns.Readable(frame.setID) == setID then return frame end
     end
 end
 
-local function NativeDialogShown()
+-- Whether Blizzard's save or delete question is on screen.
+function ns.GameDialogShown()
     local visible = rawget(_G, "StaticPopup_Visible")
     if not visible then return false end
-    local ok, name = pcall(visible, DELETE_DIALOG)
-    return ok and name ~= nil and name ~= false
+    for _, which in ipairs({ DELETE_DIALOG, SAVE_DIALOG }) do
+        local ok, name = pcall(visible, which)
+        if ok and name then return true end
+    end
+    return false
 end
 
--- Our own dialog, for a set Blizzard's list has no button for: the parts of
+-- Our own dialog, for saving or deleting a set Blizzard's list has no button
+-- for. The parts of
 -- StaticPopupTemplate (Blizzard_StaticPopup_Game/GameDialog.xml and .lua):
 -- 320 wide, 135 below the top of the screen, the text 290 wide and 16 from
 -- the top, two 120x21 buttons 10 apart and 9 under it, 16 below those.
@@ -185,11 +192,13 @@ confirm.text = confirm:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 confirm.text:SetWidth(290)
 confirm.text:SetPoint("TOP", 0, -16)
 
+-- What Yes does, and who to tell when it closes.
+local onYes, onConfirmClosed
 local function CloseConfirm(resume)
     if not confirm:IsShown() then return end
     if not InCombatLockdown() then ClearOverrideBindings(confirm) end
     confirm:Hide()
-    if onClosed then onClosed(resume) end
+    if onConfirmClosed then onConfirmClosed(resume) end
 end
 
 local function CreateDialogButton(name, key, fallback, label, onClick)
@@ -212,10 +221,7 @@ local function CreateDialogButton(name, key, fallback, label, onClick)
 end
 local yes = CreateDialogButton("EquipmentManagerForGamepadConfirmYes", "PAD1", "A", ns.GameString("YES", "Yes"),
     function()
-        local doomed = set
-        if not ns.DeleteSet(doomed) then
-            ns.Message("Couldn't delete " .. doomed.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
-        end
+        if not InCombatLockdown() then onYes() end
         CloseConfirm(true)
     end)
 local no = CreateDialogButton("EquipmentManagerForGamepadConfirmNo", "PAD2", "B", ns.GameString("NO", "No"),
@@ -226,10 +232,12 @@ no:SetPoint("LEFT", yes, "RIGHT", 10, 0)
 local nothing = CreateFrame("Button", "EquipmentManagerForGamepadConfirmNothing", UIParent)
 local BLOCKED = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD3", "PAD4", MORE_KEY }
 
-local function OpenConfirm()
-    local question = ns.GameString(DELETE_DIALOG, "Are you sure you want to delete the equipment set %s?")
-    local ok, text = pcall(string.format, question, set.name)
-    confirm.text:SetText(ok and text or question)
+-- Asks `text`: A (or a click) on Yes runs answeredYes. closed(resume) runs
+-- when the dialog goes away, whichever way, as for the menu.
+function ns.OpenConfirm(text, answeredYes, closed)
+    if InCombatLockdown() or confirm:IsShown() then return false end
+    onYes, onConfirmClosed = answeredYes, closed
+    confirm.text:SetText(text)
     yes.UpdateText()
     no.UpdateText()
     confirm:SetSize(320, 16 + (confirm.text:GetStringHeight() or 0) + 9 + 21 + 16)
@@ -239,15 +247,25 @@ local function OpenConfirm()
     for _, key in ipairs(BLOCKED) do
         SetOverrideBindingClick(confirm, true, key, nothing:GetName(), "LeftButton")
     end
+    return true
 end
 
 delete:SetScript("PreClick", function(self)
     if InCombatLockdown() then return end
-    self:SetAttribute("clickbutton", set and FindDeleteButton(set.id) or nil)
+    local button = set and ns.BlizzardSetButton(set.id)
+    self:SetAttribute("clickbutton", button and button.DeleteButton or nil)
 end)
 delete:SetScript("PostClick", function()
     if InCombatLockdown() or not (set and menu:IsShown()) then return end
-    if not NativeDialogShown() then OpenConfirm() end
+    if not ns.GameDialogShown() then
+        local doomed = set
+        ns.OpenConfirm(ns.SetQuestion(DELETE_DIALOG, "Are you sure you want to delete the equipment set %s?", doomed),
+            function()
+                if not ns.DeleteSet(doomed) then
+                    ns.Message("Couldn't delete " .. doomed.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
+                end
+            end, onClosed)
+    end
     CloseMenu(true)
 end)
 
@@ -256,7 +274,7 @@ end)
 -- ---------------------------------------------------------------------------
 -- Opens the menu for a set, beside its card: on the side with more room, as
 -- Blizzard's menus do. closed(resume) runs when the menu, and again when our
--- dialog, goes away; ask Busy() whether something is still up.
+-- dialog, goes away; ask ns.MoreMenuBusy() whether something is still up.
 function ns.OpenMoreMenu(forSet, card, closed)
     if InCombatLockdown() or not forSet or menu:IsShown() then return false end
     set, onClosed = forSet, closed
@@ -282,9 +300,9 @@ function ns.OpenMoreMenu(forSet, card, closed)
     return true
 end
 
--- Whether the menu or a delete dialog (Blizzard's or ours) has the gamepad.
+-- Whether the menu or a Yes/No dialog (Blizzard's or ours) has the gamepad.
 function ns.MoreMenuBusy()
-    return menu:IsShown() or confirm:IsShown() or NativeDialogShown()
+    return menu:IsShown() or confirm:IsShown() or ns.GameDialogShown()
 end
 
 -- Closes our menu and dialog without handing the gamepad back.

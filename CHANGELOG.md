@@ -13,6 +13,11 @@
   - **Delete it.** The game asks first: A for Yes, B for No. This replaces
     holding View.
 
+### Changed
+
+- **Saving asks with a Yes/No dialog**: A for Yes, B for No. Pressing Y twice
+  is gone.
+
 ## 1.0.0
 
 First release.

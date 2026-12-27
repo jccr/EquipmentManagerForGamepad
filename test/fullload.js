@@ -127,63 +127,44 @@ SETS[1].equipped = false
 IGNORE_MARKS = { [2] = true } -- whatever Blizzard's pane had marked
 ev("PLAYER_EQUIPMENT_CHANGED"); NextFrame()
 expect("changed gear: Save offered", Legend(), "A Equip      Y Save      View More      B Back")
+local function PressY() Press("PAD4"); Release("PAD4") end
+local SC = NS.moreMenu.confirm
+PressY()
+expect("Y asks first", SAVED == nil and SC:IsShown() and SC.text:GetText(), "Would you like to save the equipment set Tank?")
+expect("the dialog has the gamepad", DF:IsShown(), false)
+ev("BAG_UPDATE"); NextFrame(); Frame()
+expect("a bag update doesn't close it", SC:IsShown() and not DF:IsShown(), true)
+Press("PAD4"); Release("PAD4")
+expect("Y again does nothing", SAVED == nil and SC:IsShown(), true)
+Press("PAD2")
+expect("B: not saved, back on the set", SAVED == nil and not SC:IsShown() and DF:IsShown() and Focus(), "Tank")
 MESSAGES = {}
-Press("PAD4")
-expect("first Y asks", SAVED == nil and #MESSAGES == 1 and MESSAGES[1]:find("again", 1, true) ~= nil, true)
-expect("Save waits for the second press", Legend():find("Save?", 1, true) ~= nil, true)
-ev("BAG_UPDATE"); NextFrame()
-expect("a bag update doesn't cancel it", Legend():find("Save?", 1, true) ~= nil, true)
-Press("PAD4")
-expect("second Y saves Tank", SAVED and SAVED.id, 11)
+PressY(); Press("PAD1")
+expect("A saves Tank", SAVED and SAVED.id, 11)
+expect("and says so", MESSAGES[#MESSAGES], "Tank: Saved")
+expect("back on the set after saving", not SC:IsShown() and DF:IsShown() and Focus(), "Tank")
 expect("saved with Tank's own ignored slots", SAVED and SAVED.ignored, "4,19")
 expect("the earlier marks are put back", IGNORE_MARKS[2] == true and IGNORE_MARKS[4] == nil, true)
-expect("legend back to Save", Legend():find("Save?", 1, true), nil)
 SAVED = nil
-Press("PAD4")
-Press("PADDUP") -- to Healing: selection changes
-expect("moving to another set cancels the waiting Save", DL.saveArmed, nil)
-Press("PAD4"); Press("PAD4")
-expect("Save on Healing (not worn) after two presses", SAVED and SAVED.id, 12)
+Press("PADDUP"); PressY(); Press("PAD1")
+expect("Save on Healing", SAVED and SAVED.id, 12)
 SAVED = nil
 Press("PADDDOWN")
-expect("focus on Tank (changed)", Focus(), "Tank")
-Press("PADDUP"); Press("PAD4"); Press("PADDDOWN"); Press("PAD4")
-expect("moving between the presses cancels", SAVED, nil)
-Press("PAD4")
-expect("Y twice saves the focused set", SAVED and SAVED.id, 11)
-SAVED = nil
-NOW = NOW + 60; NextFrame()
-MESSAGES = {}
-Press("PAD4")
-NOW = NOW + 3; NextFrame()
-Press("PAD4")
-expect("second press within 5 s saves", SAVED and SAVED.id, 11)
-SAVED = nil
-NOW = NOW + 10; NextFrame()
-expect("a finished save leaves no cancel message", MESSAGES[#MESSAGES]:find("cancelled", 1, true), nil)
-Press("PAD4")
-NOW = NOW + 6; NextFrame()
-expect("after 5 s: says the save was cancelled", MESSAGES[#MESSAGES], "Save cancelled: Tank wasn't changed.")
-expect("and the hint is back to Save", Legend():find("Save?", 1, true), nil)
-Press("PAD4")
-expect("the next Y asks again", SAVED, nil)
-Press("PAD4")
-SAVED = nil
 COMBAT = true; MESSAGES = {}
-Press("PAD4")
-expect("in combat: not saved, and it says why", SAVED == nil and #MESSAGES == 1, true)
+PressY()
+expect("in combat: nothing asked or saved", not SC:IsShown() and SAVED == nil, true)
 COMBAT = false
 local realSave = C_EquipmentSet.SaveEquipmentSet
 C_EquipmentSet.SaveEquipmentSet = function() error("nope") end
 MESSAGES = {}
-Press("PAD4"); Press("PAD4")
+PressY(); Press("PAD1")
 expect("a failed save says so", MESSAGES[#MESSAGES]:find("Couldn't save Tank", 1, true) ~= nil, true)
 C_EquipmentSet.SaveEquipmentSet = realSave
 NS.lastError = nil
 NextFrame()
-Press("PAD4")
+PressY()
 CloseTab(); OpenTab()
-expect("tab reopened: no Save waiting", DL.saveArmed, nil)
+expect("tab reopened: no question left", not SC:IsShown() and DF:IsShown(), true)
 
 -- Sets deleted while open: focus moves off the gone card.
 SETS[1].equipped = true
@@ -441,6 +422,49 @@ expect("delete: nothing deleted by us", #SETS, before)
 NATIVE_DIALOG = false
 Frame()
 expect("delete: No in Blizzard's dialog, back to the set", DF:IsShown() and Focus(DL), target)
+
+-- Save with Blizzard's own buttons: press selects the set in its list,
+-- release clicks its Save, which asks with its own dialog.
+local pane = PaperDollFrame.EquipmentManagerPane
+local asked
+row:SetScript("OnClick", function() pane.selectedSetID = row.setID end)
+pane.SaveSet = CreateFrame("Button")
+pane.SaveSet:SetScript("OnClick", function() asked = pane.selectedSetID SAVE_DIALOG = true end)
+local visible = StaticPopup_Visible
+function StaticPopup_Visible(which)
+  if SAVE_DIALOG and which == "CONFIRM_SAVE_EQUIPMENT_SET" then return "StaticPopup1", {} end
+  return visible(which)
+end
+SAVED = nil
+Press("PAD4")
+expect("save: the press selects the set in Blizzard's list", pane.selectedSetID == targetID and asked == nil, true)
+Release("PAD4")
+expect("save: the release clicks Blizzard's Save for it", asked, targetID)
+Frame()
+expect("save: only Blizzard's dialog is up, with the gamepad", MM.confirm:IsShown() or DF:IsShown() or OVERRIDES.PAD1 ~= nil, false)
+expect("save: not saved by us", SAVED, nil)
+SAVE_DIALOG = false
+Frame()
+expect("save: answered, back to the set", DF:IsShown() and Focus(DL), target)
+-- Blizzard's Save is off (the worn set): turned on for the click only.
+asked = nil
+pane.SaveSet:Disable()
+Press("PAD4"); Release("PAD4")
+expect("save: worn set, Blizzard's dialog asks too", asked == targetID and not MM.confirm:IsShown(), true)
+expect("save: Blizzard's Save is off again", pane.SaveSet:IsEnabled(), false)
+pane.SaveSet:Enable()
+SAVE_DIALOG, asked = false, nil
+Frame()
+-- Blizzard's list has another set selected and no button for this one.
+row.setID, pane.selectedSetID = 9999, 9999
+Press("PAD4"); Release("PAD4")
+expect("save: never asks about another set", asked == nil and MM.confirm:IsShown(), true)
+Press("PAD2")
+row.setID = targetID
+-- Moving with Y held.
+Press("PAD4"); Press("PADDDOWN"); Release("PAD4")
+expect("save: moved with Y held, no question", asked == nil and not MM.confirm:IsShown() and DF:IsShown(), true)
+Press("PADDUP")
 
 -- No button for the set (further down than Blizzard's list builds): ours.
 row.setID = 9999

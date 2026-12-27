@@ -78,6 +78,12 @@ icons read through the popup's `GetNumIcons`/`GetIconByIndex`). Y closes
 the popup through a secure click on its Cancel button, then creates or
 edits the set with `C_EquipmentSet`.
 
+**Saving** asks with Blizzard's own dialog. Y goes to a secure button
+(`saveSet` in `Docked.lua`): the press clicks the set in Blizzard's unseen
+list, the release clicks Blizzard's Save. Blizzard's Save is off for the
+worn set, so it's turned on for that click. Its list may have no button for
+the last sets: then our copy of the dialog asks (`ns.OpenConfirm` in `MoreMenu.lua`) and `ns.SaveSet` saves.
+
 **The More menu** (`MoreMenu.lua`). View on a set opens our own menu, drawn
 with the art and sizes of Blizzard's context menu: opening a real one from
 addon code taints the gamepad layer. Its rows are secure buttons.
@@ -138,6 +144,8 @@ buttons. This works with the mouse UI too.
 - More menu: Delete shows Blizzard's dialog (not our look-alike) for the
   first sets, A and B answer it, and the list gets the gamepad back. No
   "action blocked" errors after deleting or renaming.
+- Y Save, on the worn set too, shows Blizzard's dialog, for the right
+  set, and saves it with its shirt and tabard slots left alone.
 - More menu: our name box lines up with Blizzard's and takes the typing.
 - Set icons in the bags and bank: `GetItemLocations` answers as expected for every item, moving and sorting items keeps up, and the
   gamepad's bag actions (use, equip, sell) stay free of taint errors.

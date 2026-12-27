@@ -133,6 +133,13 @@ function ns.DeleteSet(set)
     return true
 end
 
+-- One of Blizzard's questions about a set ("... %s?"), with its name in it.
+function ns.SetQuestion(name, fallback, set)
+    local question = ns.GameString(name, fallback)
+    local ok, text = pcall(string.format, question, set.name)
+    return ok and text or question
+end
+
 -- Puts a set on the mouse cursor, to drop on an action bar.
 function ns.PickupSet(set)
     if InCombatLockdown() or not (set and Api("PickupEquipmentSet")) then return end

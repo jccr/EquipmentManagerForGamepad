@@ -16,12 +16,11 @@ local _, ns = ...
 -- selects, double-click equips (as Blizzard's list does), drag puts the set
 -- on an action bar.
 --
--- Save overwrites the selected set with what you're wearing, so it asks for
--- a second press instead of Blizzard's confirmation popup: a StaticPopup
--- shown from addon code risks tainting the game's popups and its gamepad
--- layer. The second press has 5 seconds; when they run out the player is
--- told the save was cancelled (moving to another set or closing the list
--- cancels too, quietly). Save is offered on the set you're wearing
+-- Save overwrites the selected set with what you're wearing, so it asks
+-- first. The host sends Y to Blizzard's own Save and dialog (Docked.lua);
+-- List:Save, in our copy of that dialog, is for the sets its list has no
+-- button for.
+-- Save is offered on the set you're wearing
 -- too: the game can call a set worn when the change doesn't show in its
 -- item list (an enchant, a gem), and Blizzard's own Save works then after a
 -- flyout change. Equip isn't offered on the worn set.
@@ -46,6 +45,7 @@ local _, ns = ...
 --     onDownFromLast = function(), -- optional: D-pad Down from the last card
 --                             --   (else it goes on to New Set, or wraps)
 --     onBind = function(set), -- the host opens the prompt (see ns.BindSet)
+--     onConfirm = function(text, onYes), -- the host asks Yes or No
 --     onMore = function(set, card), -- the host opens the More menu
 --     newSetButton = "Name",  -- optional: a "+ New Set" card after the sets;
 --                             --   A on it clicks this (secure) button
@@ -82,7 +82,6 @@ local BIND_LABEL = "Bind"
 
 -- Navigation items: the cards, then the New Set card (list.newItem).
 local NEW_LABEL = ns.GameString("PAPERDOLL_NEWEQUIPMENTSET", "New Set")
-local SAVE_CONFIRM_SECONDS = 5
 -- View opens the More menu (name, icon and delete: MoreMenu.lua).
 local MORE_KEY = "PADBACK"
 local MORE_LABEL = "More"
@@ -134,49 +133,26 @@ function List:Equip(set)
     ns.EquipSet(set)
 end
 
--- First press arms it and says what it will do; a second press on the same
--- set saves. Every press says what happened, failures included.
+-- Asks, then saves. Says what happened, failures included.
 function List:Save()
     local set = self:SelectedSet()
-    if not set then return end
+    if not (set and self.opts.onConfirm) then return end
     if InCombatLockdown() then
         ns.Message(ns.GameString("ERR_NOT_IN_COMBAT", "You can't do that while in combat."), true)
         return
     end
-    if self.saveArmed ~= set.id then
-        self.saveArmed = set.id
-        local question = ns.GameString("CONFIRM_SAVE_EQUIPMENT_SET", "Save %s with the gear you're wearing?")
-        local ok, text = pcall(string.format, question, set.name)
-        ns.Message((ok and text or question) .. " Press " .. Kit.Glyph("PAD4", 20, "Y") .. " again.")
-        -- Each arming gets its own token, so an old timer can't cancel a
-        -- newer question.
-        local token = {}
-        self.saveToken = token
-        C_Timer.After(SAVE_CONFIRM_SECONDS, function()
-            if self.saveToken ~= token or not self.saveArmed then return end
-            self:DisarmSave()
-            ns.Message("Save cancelled: " .. set.name .. " wasn't changed.")
-        end)
-        return
-    end
-    self:DisarmSave()
-    if ns.SaveSet(set) then
-        Play("IG_CHARACTER_INFO_TAB")
-        ns.Message(set.name .. ": " .. ns.GameString("SAVED", "Saved"))
-    else
-        ns.Message("Couldn't save " .. set.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
-    end
-end
-
-function List:DisarmSave()
-    if not self.saveArmed then return end
-    self.saveArmed, self.saveToken = nil, nil
-    -- The legend's "Save?" goes back to "Save".
-    if self.nav and self.nav.active then self.nav:Update() end
+    local question = ns.SetQuestion("CONFIRM_SAVE_EQUIPMENT_SET", "Would you like to save the equipment set %s?", set)
+    self.opts.onConfirm(question, function()
+        if ns.SaveSet(set) then
+            Play("IG_CHARACTER_INFO_TAB")
+            ns.Message(set.name .. ": " .. ns.GameString("SAVED", "Saved"))
+        else
+            ns.Message("Couldn't save " .. set.name .. (ns.lastError and (": " .. ns.lastError) or "."), true)
+        end
+    end)
 end
 
 function List:Select(index)
-    if self.selected ~= index then self:DisarmSave() end
     self.selected = index
     self:ShowSelection()
 end
@@ -340,8 +316,6 @@ end
 -- keeping the selection.
 function List:Populate(fresh)
     local selectedID = not fresh and self:SelectedSet() and self:SelectedSet().id
-    -- A Save waiting for its second press doesn't outlive the list closing.
-    if fresh then self:DisarmSave() end
     self.sets = ns.GetSets()
     local count = math.min(#self.sets, MAX_SETS)
     local selected, worn
@@ -375,7 +349,6 @@ function List:Populate(fresh)
     self.canBind = ns.CanBindToGamepadBar()
     self:SetNeighbors(count)
     -- Keep the selection on the same set; else the worn one, else the first.
-    -- (Selecting another set cancels a Save waiting for its second press.)
     self:Select(selected or worn or (count > 0 and 1 or nil))
     self:UpdateScroll()
     return count
@@ -504,8 +477,7 @@ function ns.CreateSetList(opts)
         local prompts = {}
         if not set.isEquipped then prompts[#prompts + 1] = Kit.Prompt("PAD1", EQUIP_LABEL, LEGEND_GLYPH_SIZE, "A") end
         if list.canBind then prompts[#prompts + 1] = Kit.Prompt("PAD3", BIND_LABEL, LEGEND_GLYPH_SIZE, "X") end
-        prompts[#prompts + 1] = Kit.Prompt("PAD4", list.saveArmed and (SAVE_LABEL .. "?") or SAVE_LABEL,
-            LEGEND_GLYPH_SIZE, "Y")
+        prompts[#prompts + 1] = Kit.Prompt("PAD4", SAVE_LABEL, LEGEND_GLYPH_SIZE, "Y")
         prompts[#prompts + 1] = Kit.Prompt(MORE_KEY, MORE_LABEL, LEGEND_GLYPH_SIZE, "View")
         prompts[#prompts + 1] = Kit.Prompt("PAD2", backLabel, LEGEND_GLYPH_SIZE, "B")
         local text = navigator.legend.text
@@ -533,11 +505,9 @@ function ns.CreateSetList(opts)
                 return true
             elseif key == "PAD4" then
                 list:Save()
-                navigator:Update()
                 return true
             elseif key == MORE_KEY then
                 if down and opts.onMore and not InCombatLockdown() then
-                    list:DisarmSave()
                     opts.onMore(list.rows[index].set, list.rows[index])
                 end
                 return true
