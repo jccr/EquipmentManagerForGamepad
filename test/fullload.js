@@ -750,22 +750,25 @@ local bags = ContainerFrameCombinedBags
 local tankOnly, shared, plain, thrown = BagButton(0, 3), BagButton(4, 12), BagButton(0, 4), BagButton(1, 1)
 bags.Items = { tankOnly, shared, plain, thrown }
 thrown.Count.shown = true
-local function BagIcon(button)
-  local mark = NS.bagMarks[button]
+local function BagIcon(button, which)
+  local mark = NS.bagMarks[button] and NS.bagMarks[button][which or 1]
   return mark and mark.icon:IsShown() and mark.icon:GetTexture() or nil
 end
 SETS = {
   { id = 11, name = "Tank", icon = 501, locations = { [1] = BagLocation(0, 3), [2] = BagLocation(4, 12), [3] = 1, [4] = -1, [5] = 0x100005 } },
   { id = 12, name = "Healing", icon = 502, locations = { [2] = BagLocation(4, 12), [18] = BagLocation(1, 1) } },
+  { id = 13, name = "Fishing", icon = 503, locations = { [2] = BagLocation(4, 12) } },
 }
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame()
 expect("bags closed: nothing drawn", next(NS.bagMarks), nil)
 bags:Show(); Frame(0.01)
 expect("bags: marked the moment they open", BagIcon(tankOnly), 501)
-expect("bags: an item in two sets shows the first", BagIcon(shared), 501)
+expect("bags: an item in three sets shows the first two", BagIcon(shared) .. "," .. BagIcon(shared, 2) .. "," .. #NS.bagMarks[shared], "501,502,2")
+expect("bags: side by side", NS.bagMarks[shared][1].icon.point[4] .. "," .. NS.bagMarks[shared][2].icon.point[4], "-3,-17")
+expect("bags: one set, one icon", BagIcon(tankOnly, 2), nil)
 expect("bags: other items have none", BagIcon(plain), nil)
-expect("bags: bottom right corner", NS.bagMarks[tankOnly].icon.point[5], 3)
-expect("bags: above a quantity", BagIcon(thrown) == 502 and NS.bagMarks[thrown].icon.point[5], 16)
+expect("bags: bottom right corner", NS.bagMarks[tankOnly][1].icon.point[5], 3)
+expect("bags: above a quantity", BagIcon(thrown) == 502 and NS.bagMarks[thrown][1].icon.point[5], 16)
 expect("bags: no child frames on Blizzard's buttons", tankOnly.children, nil)
 plain:MoveTo(0, 3); tankOnly:MoveTo(0, 4); Frame()
 expect("bags: a reused button is marked for its new slot", BagIcon(plain), 501)
@@ -773,9 +776,12 @@ expect("bags: and unmarked for its old one", BagIcon(tankOnly), nil)
 SETS[1].locations[1] = 0x100001
 ev("BAG_UPDATE"); NextFrame(); Frame(0.01)
 expect("bags: an item put on loses it", BagIcon(plain), nil)
+table.remove(SETS, 1); table.remove(SETS, 2)
+ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame(0.01)
+expect("bags: down to one set, the second icon goes", BagIcon(shared) == 502 and BagIcon(shared, 2), nil)
 SETS = {}
 ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame(0.01)
-expect("bags: a deleted set's icons go", BagIcon(shared), nil)
+expect("bags: a deleted set's icons go", BagIcon(shared) or BagIcon(shared, 2), nil)
 bags:Hide()
 
 -- And in the bank, with the bags closed.

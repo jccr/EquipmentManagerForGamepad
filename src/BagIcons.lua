@@ -9,7 +9,9 @@ local _, ns = ...
 -- slots 1 to 19; ammo is slot 0). Thrown weapons might be both in a set and
 -- stacked, so on a button showing a quantity the icon sits just above it.
 --
--- An item in several sets shows the first one, in the list's order.
+-- An item in several sets shows the first two, in the list's order: the first
+-- in the corner, the second to its left. (Side by side, not one above the
+-- other: above a quantity, two wouldn't fit the button's height.)
 --
 -- Nothing of Blizzard's is hooked: a watcher on our own frame reads which
 -- item buttons are on screen and which bag slot each stands for. Our textures are
@@ -30,7 +32,10 @@ local FRAME_ATLAS = "UI-Character-Info-OutfitIcon-Frame"
 local INSET = 3
 -- Clears the quantity (NumberFontNormal, 2 above the button's bottom).
 local ABOVE_COUNT = 16
+-- Two icons at most, this far apart: the icon and a pixel of frame each side.
+local MAX_ICONS, SPACING = 2, SIZE + 2
 
+-- marks[button] = { first icon's mark, second's }, each made when needed.
 local marks = setmetatable({}, { __mode = "k" })
 
 -- Drawn over the item's quality border (OVERLAY 0) and under the bag search's
@@ -49,28 +54,35 @@ local function CreateMark(button)
         frame:SetSize(info.width * scale, info.height * scale)
         parts[#parts + 1] = frame
     end
-    local mark = { icon = icon, parts = parts }
-    marks[button] = mark
-    return mark
+    return { icon = icon, parts = parts }
 end
 
-local function MarkButton(button, icon)
-    local mark = marks[button]
-    if not icon then
-        if mark then
-            for _, part in ipairs(mark.parts) do part:Hide() end
-        end
-        return
+-- setIcons: the sets' icons (up to MAX_ICONS), or nil for none.
+local function MarkButton(button, setIcons)
+    local own = marks[button]
+    if not own then
+        if not setIcons then return end
+        own = {}
+        marks[button] = own
     end
-    mark = mark or CreateMark(button)
     local stacked = button.Count and button.Count:IsShown()
-    mark.icon:SetTexture(icon)
-    mark.icon:ClearAllPoints()
-    mark.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -INSET, stacked and ABOVE_COUNT or INSET)
-    for _, part in ipairs(mark.parts) do part:Show() end
+    for i = 1, MAX_ICONS do
+        local texture, mark = setIcons and setIcons[i], own[i]
+        if texture and not mark then
+            mark = CreateMark(button)
+            own[i] = mark
+        end
+        if texture then
+            mark.icon:SetTexture(texture)
+            mark.icon:ClearAllPoints()
+            mark.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -INSET - (i - 1) * SPACING,
+                stacked and ABOVE_COUNT or INSET)
+        end
+        for _, part in ipairs(mark and mark.parts or {}) do part:SetShown(texture ~= nil) end
+    end
 end
 
--- icons[bag][slot] = the set's icon. The bank's bags have numbers of their
+-- icons[bag][slot] = the icons of the first sets it's in. The bank's bags have numbers of their
 -- own, after the carried ones. Read again after any change to sets,
 -- gear or bags (stale), and whenever a bag or the bank opens.
 local icons, stale = {}, true
@@ -91,7 +103,9 @@ local function ReadSets()
                 if data and data.isBags then
                     local bag = icons[data.bag] or {}
                     icons[data.bag] = bag
-                    bag[data.slot] = bag[data.slot] or set.icon
+                    local setIcons = bag[data.slot] or {}
+                    bag[data.slot] = setIcons
+                    if #setIcons < MAX_ICONS then setIcons[#setIcons + 1] = set.icon end
                 end
             end
         end
