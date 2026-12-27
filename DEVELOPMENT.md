@@ -11,6 +11,7 @@ src/        the addon, exactly as it's installed (TOC and Lua)
   SetList.lua    the set list (cards, gamepad navigation)
   Docked.lua     the list in the Character window's Equipment Manager tab
   Popup.lua      gamepad controls for Blizzard's New Set / Edit popup
+  BagIcons.lua   a set's icon on the bag and bank items that belong to it
   Events.lua     game events
 test/       offline test suite
 Justfile    test and build recipes
@@ -113,7 +114,19 @@ can't be started from addon code) returns the gamepad bar slot.
 read back with `GetActionInfo`: anything but "equipmentset" shows the
 game's "couldn't bind" message.
 
+**Set icons in the bags and bank** (`BagIcons.lua`). `C_EquipmentSet.GetItemLocations`
+says which bag slot each of a set's items is in (unpacked with Blizzard's
+`EquipmentManager_GetLocationData`). A watcher on our own frame reads the
+buttons of the open bag windows and the bank, and draws the set's icon as plain textures
+on the matching ones. No hooks, child frames or fields go on Blizzard's
+buttons. This works with the mouse UI too.
+
 **Still to verify in game:**
+
+- Set icons in the bags and bank: `GetItemLocations` answers as expected for every item, moving and sorting items keeps up, and the
+  gamepad's bag actions (use, equip, sell) stay free of taint errors.
+- Whether thrown weapons stack on this client and can be in a set (the icon
+  then sits above the quantity).
 
 - A set that ignores the shirt still ignores it after Y Save.
 - Mouse clicks on our New Set card don't work in combat (the secure button

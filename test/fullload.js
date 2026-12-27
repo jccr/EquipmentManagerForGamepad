@@ -637,6 +637,51 @@ expect("no sets: takes the gamepad on open, on New Set", DF:IsShown() and DL.nav
 CHARACTER_TAB_OPEN = false
 Frame()
 
+-- Set icons in the bags.
+local bags = ContainerFrameCombinedBags
+local tankOnly, shared, plain, thrown = BagButton(0, 3), BagButton(4, 12), BagButton(0, 4), BagButton(1, 1)
+bags.Items = { tankOnly, shared, plain, thrown }
+thrown.Count.shown = true
+local function BagIcon(button)
+  local mark = NS.bagMarks[button]
+  return mark and mark.icon:IsShown() and mark.icon:GetTexture() or nil
+end
+SETS = {
+  { id = 11, name = "Tank", icon = 501, locations = { [1] = BagLocation(0, 3), [2] = BagLocation(4, 12), [3] = 1, [4] = -1, [5] = 0x100005 } },
+  { id = 12, name = "Healing", icon = 502, locations = { [2] = BagLocation(4, 12), [18] = BagLocation(1, 1) } },
+}
+ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame()
+expect("bags closed: nothing drawn", next(NS.bagMarks), nil)
+bags:Show(); Frame(0.01)
+expect("bags: marked the moment they open", BagIcon(tankOnly), 501)
+expect("bags: an item in two sets shows the first", BagIcon(shared), 501)
+expect("bags: other items have none", BagIcon(plain), nil)
+expect("bags: bottom right corner", NS.bagMarks[tankOnly].icon.point[5], 3)
+expect("bags: above a quantity", BagIcon(thrown) == 502 and NS.bagMarks[thrown].icon.point[5], 16)
+expect("bags: no child frames on Blizzard's buttons", tankOnly.children, nil)
+plain:MoveTo(0, 3); tankOnly:MoveTo(0, 4); Frame()
+expect("bags: a reused button is marked for its new slot", BagIcon(plain), 501)
+expect("bags: and unmarked for its old one", BagIcon(tankOnly), nil)
+SETS[1].locations[1] = 0x100001
+ev("BAG_UPDATE"); NextFrame(); Frame(0.01)
+expect("bags: an item put on loses it", BagIcon(plain), nil)
+SETS = {}
+ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame(0.01)
+expect("bags: a deleted set's icons go", BagIcon(shared), nil)
+bags:Hide()
+
+-- And in the bank, with the bags closed.
+local banked, other = BankButton(6, 20), BankButton(7, 20)
+BankFrame.BankPanel.pool = { [banked] = true, [other] = true }
+SETS = { { id = 11, name = "Tank", icon = 501, locations = { [1] = BankLocation(6, 20), [2] = BagLocation(1, 20) } } }
+ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame()
+expect("bank closed: nothing drawn", NS.bagMarks[banked], nil)
+BANK_OPEN = true; Frame(0.01)
+expect("bank: marked the moment it opens", BagIcon(banked), 501)
+expect("bank: same slot of another bag isn't", BagIcon(other), nil)
+BANK_OPEN = false
+SETS = {}
+
 -- Slash commands.
 expect("no slash command", SlashCmdList.EQUIPMENTMANAGERFORGAMEPAD, nil)
 expect("no chat at all", #PRINTED, 0)

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Set icons in your bags and bank.** Gear that belongs to one of your sets shows
+  that set's icon in its bottom right corner, so you can tell at a glance
+  what not to sell. An item in several sets shows the first one in the list.
+
 ## 1.0.0
 
 First release.

@@ -4,8 +4,10 @@ local _, ns = ...
 -- Game events
 -- ---------------------------------------------------------------------------
 
--- Redraws the list while it's shown (it fills itself when it opens).
+-- Redraws the list while it's shown (it fills itself when it opens), and the
+-- set icons in the bags.
 function ns.Refresh()
+    ns.RefreshBagIcons()
     ns.RefreshDocked()
 end
 
@@ -37,6 +39,7 @@ on.EQUIPMENT_SETS_CHANGED = QueueRefresh
 on.EQUIPMENT_SWAP_FINISHED = QueueRefresh
 on.PLAYER_EQUIPMENT_CHANGED = QueueRefresh
 on.BAG_UPDATE = QueueRefresh
+on.PLAYERBANKSLOTS_CHANGED = QueueRefresh
 
 local events = CreateFrame("Frame")
 for event in pairs(on) do
