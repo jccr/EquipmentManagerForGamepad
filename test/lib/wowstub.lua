@@ -112,8 +112,8 @@ function Settings.RegisterVerticalLayoutCategory(name)
     return { GetID = function() return 7 end, name = name }, { AddInitializer = function(_, i) CONTROLS[#CONTROLS + 1] = { kind = i.header and "header" or i.keybinding and "keybinding" or "button", init = i } end }
 end
 SETTINGS = {}
-function Settings.RegisterProxySetting(_, var, _, _, _, get, set)
-    local setting = { var = var, GetValue = get, SetValue = function(_, v) set(v) end }
+function Settings.RegisterProxySetting(_, var, _, name, _, get, set)
+    local setting = { var = var, name = name, GetValue = get, SetValue = function(_, v) set(v) end }
     SETTINGS[var] = setting
     return setting
 end
@@ -154,6 +154,7 @@ function Widget:GetName() return self.name end
 function Widget:GetStringWidth() return 100 end
 function Widget:GetStringHeight() return 40 end
 function Widget:SetHeight(h) self.height = h end
+function Widget:SetSize(w, h) self.width, self.height = w, h end
 function Widget:GetHeight() return self.height or 0 end
 for _, e in ipairs({ "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE",
     "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_ACTIVE_CHANGED" }) do KNOWN_EVENTS[e] = true end

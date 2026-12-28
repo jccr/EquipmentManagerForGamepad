@@ -6,13 +6,14 @@
 src/        the addon, exactly as it's installed (TOC and Lua)
   GamepadKit/    embedded library, copied unchanged from TotemBarForGamepad
                  (fix bugs there and copy them back)
-  Core.lua       secret-value, string and message helpers
+  Core.lua       secret-value, string and message helpers, saved settings
   GearSets.lua   reading, equipping and binding sets (C_EquipmentSet)
   SetList.lua    the set list (cards, gamepad navigation)
   Docked.lua     the list in the Character window's Equipment Manager tab
   MoreMenu.lua   View's menu on a set: name and icon, delete
   Popup.lua      gamepad controls for Blizzard's New Set / Edit popup
   BagIcons.lua   a set's icon on the bag and bank items that belong to it
+  Settings.lua   the page in Options > AddOns
   Events.lua     game events
 test/       offline test suite
 Justfile    test and build recipes
@@ -43,8 +44,8 @@ just build    # test, then install src/ into the game's AddOns folder
 
 Set `WOW_ADDONS` to use another folder. If any test fails, nothing is copied.
 The first install needs a game restart. After that, `/reload` is enough.
-The addon has no settings, key binding or saved variables: it shows up on
-the Equipment Manager tab whenever the gamepad UI is on.
+The addon has no key binding or slash command: it shows up on the Equipment
+Manager tab whenever the gamepad UI is on.
 
 Edit the code in `src/` only. The installed copy is overwritten on every build.
 
@@ -145,14 +146,14 @@ buttons of the open bag windows and the bank, and draws the set's icon as plain 
 on the matching ones. No hooks, child frames or fields go on Blizzard's
 buttons. This works with the mouse UI too.
 
+**Settings** (`Settings.lua`, defaults in `Core.lua`). A page of Blizzard's own
+checkboxes and sliders, saved for the whole account in
+`EquipmentManagerForGamepadDB`. No dropdowns, and nothing printed from the
+callbacks: both taint the gamepad layer. There are no tooltips, because the
+game has no text that explains these options.
+
 **Still to verify in game:**
 
-- More menu: Delete shows Blizzard's dialog (not our look-alike) for the
-  first sets, A and B answer it, and the list gets the gamepad back. No
-  "action blocked" errors after deleting or renaming.
-- Y Save, on the worn set too, shows Blizzard's dialog, for the right
-  set, and saves it with its shirt and tabard slots left alone.
-- More menu: our name box lines up with Blizzard's and takes the typing.
 - Set icons in the bags and bank: `GetItemLocations` answers as expected for every item, moving and sorting items keeps up, and the
   gamepad's bag actions (use, equip, sell) stay free of taint errors.
 - Whether thrown weapons stack on this client and can be in a set (the icon

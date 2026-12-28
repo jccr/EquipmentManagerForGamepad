@@ -8,8 +8,9 @@ local _, ns = ...
 -- can be equipped or bound. Blizzard's gamepad layer is Blizzard-only (hooking
 -- it taints it), so instead of repairing that list this addon shows its own,
 -- driven by the gamepad with GamepadKit's focus navigation, docked over the
--- empty one in that tab. It has no settings, key binding or window of its
--- own: it shows up where the game's list should be.
+-- empty one in that tab. It has no key binding or window of its own: it shows
+-- up where the game's list should be. Its few settings are on a page in
+-- Options > AddOns (Settings.lua).
 
 ns.DISPLAY_NAME = "Equipment Manager for Gamepad"
 
@@ -33,6 +34,37 @@ function ns.GameString(name, fallback)
     local value = rawget(_G, name)
     if type(value) == "string" and value ~= "" then return value end
     return fallback
+end
+
+-- ---------------------------------------------------------------------------
+-- Saved settings
+-- ---------------------------------------------------------------------------
+-- One set of choices for all characters: they're about how the bags look, not
+-- about a character's gear.
+ns.defaults = {
+    bagIcons = true,  -- set icons on items in the bags
+    bankIcons = true, -- and in the bank
+    maxIcons = 2,     -- icons on an item that's in several sets
+    iconSize = 12,
+}
+-- What the numbers may be. Two icons of 16 just fit across an item button
+-- (a third goes above the first).
+ns.ranges = { maxIcons = { 1, 3 }, iconSize = { 8, 16 } }
+
+-- Until the saved settings have loaded, the defaults.
+function ns.DB() return EquipmentManagerForGamepadDB or ns.defaults end
+
+-- Fills in what's missing, and replaces what can't be used, such as a number
+-- saved by a version with another range.
+function ns.LoadSettings()
+    if type(EquipmentManagerForGamepadDB) ~= "table" then EquipmentManagerForGamepadDB = {} end
+    local db = EquipmentManagerForGamepadDB
+    for key, default in pairs(ns.defaults) do
+        local value, range = db[key], ns.ranges[key]
+        if type(value) ~= type(default) or (range and (value < range[1] or value > range[2])) then
+            db[key] = default
+        end
+    end
 end
 
 -- Short messages in the middle of the screen, like the game's own.

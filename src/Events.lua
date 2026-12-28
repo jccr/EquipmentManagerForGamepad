@@ -1,4 +1,4 @@
-local _, ns = ...
+local addonName, ns = ...
 
 -- ---------------------------------------------------------------------------
 -- Game events
@@ -32,6 +32,14 @@ ns.QueueRefresh = QueueRefresh
 
 -- One handler per event; the frame registers every event listed here.
 local on = {}
+
+-- The saved settings exist from here on.
+function on.ADDON_LOADED(name)
+    if name ~= addonName then return end
+    ns.LoadSettings()
+    ns.RegisterOptions()
+    ns.RefreshBagIcons()
+end
 
 -- Sets saved, renamed or deleted; a swap done; gear moved (the tick, and the
 -- red name for missing items).

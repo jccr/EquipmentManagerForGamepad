@@ -10,8 +10,10 @@ local _, ns = ...
 -- stacked, so on a button showing a quantity the icon sits just above it.
 --
 -- An item in several sets shows the first two, in the list's order: the first
--- in the corner, the second to its left. (Side by side, not one above the
--- other: above a quantity, two wouldn't fit the button's height.)
+-- in the corner, the second to its left. The settings can make that one or
+-- three, change the size, or turn the icons off. The third goes above the
+-- first, since three don't fit in a row. Above a quantity there's no height
+-- left for it, so there it's left out.
 --
 -- Nothing of Blizzard's is hooked: a watcher on our own frame reads which
 -- item buttons are on screen and which bag slot each stands for. Our textures are
@@ -23,8 +25,9 @@ local Readable = ns.Readable
 
 -- Bag and bank buttons are 37x37 (ItemButton,
 -- Blizzard_ItemButton/Shared/ItemButtonTemplate.xml). The set list's icon is
--- 36 wide with its frame at the atlas's own size; both shrink together.
-local SIZE, LIST_ICON_SIZE = 12, 36
+-- 36 wide with its frame at the atlas's own size; both shrink together,
+-- to the size in the settings.
+local LIST_ICON_SIZE = 36
 local FRAME_ATLAS = "UI-Character-Info-OutfitIcon-Frame"
 -- Only Blizzard's art: a drawn gold outline and a soft shadow were both tried
 -- for contrast and didn't fit the game's look (the user, 2026-12-27).
@@ -32,29 +35,39 @@ local FRAME_ATLAS = "UI-Character-Info-OutfitIcon-Frame"
 local INSET = 3
 -- Clears the quantity (NumberFontNormal, 2 above the button's bottom).
 local ABOVE_COUNT = 16
--- Two icons at most, this far apart: the icon and a pixel of frame each side.
-local MAX_ICONS, SPACING = 2, SIZE + 2
+-- The most icons the settings allow, with a pixel of frame on each side
+-- between them.
+local MAX_ICONS, GAP = ns.ranges.maxIcons[2], 2
 
--- marks[button] = { first icon's mark, second's }, each made when needed.
+-- marks[button] = { first icon's mark, second's, third's }, each made when needed.
 local marks = setmetatable({}, { __mode = "k" })
 
 -- Drawn over the item's quality border (OVERLAY 0) and under the bag search's
 -- dimming (OVERLAY 4), so a search dims it too. Returns the mark: its icon,
--- and every texture it's made of (parts).
+-- every texture it's made of (parts), and the frame's full size, if there is
+-- one. SizeMark sizes it.
 local function CreateMark(button)
     local icon = button:CreateTexture(nil, "OVERLAY", nil, 2)
-    icon:SetSize(SIZE, SIZE)
-    local parts = { icon }
+    local mark = { icon = icon, parts = { icon } }
     local info = Kit.AtlasExists(FRAME_ATLAS) and C_Texture.GetAtlasInfo(FRAME_ATLAS)
     if info and info.width and info.height then
-        local scale = SIZE / LIST_ICON_SIZE
         local frame = button:CreateTexture(nil, "OVERLAY", nil, 3)
         frame:SetPoint("CENTER", icon, "CENTER")
         frame:SetAtlas(FRAME_ATLAS)
-        frame:SetSize(info.width * scale, info.height * scale)
-        parts[#parts + 1] = frame
+        mark.frame, mark.frameWidth, mark.frameHeight = frame, info.width, info.height
+        mark.parts[2] = frame
     end
-    return { icon = icon, parts = parts }
+    return mark
+end
+
+local function SizeMark(mark, size)
+    if mark.size == size then return end
+    mark.size = size
+    mark.icon:SetSize(size, size)
+    if mark.frame then
+        local scale = size / LIST_ICON_SIZE
+        mark.frame:SetSize(mark.frameWidth * scale, mark.frameHeight * scale)
+    end
 end
 
 -- setIcons: the sets' icons (up to MAX_ICONS), or nil for none.
@@ -65,18 +78,23 @@ local function MarkButton(button, setIcons)
         own = {}
         marks[button] = own
     end
+    local db = ns.DB()
+    local size, limit = db.iconSize, db.maxIcons
     local stacked = button.Count and button.Count:IsShown()
+    if stacked then limit = math.min(limit, 2) end
     for i = 1, MAX_ICONS do
-        local texture, mark = setIcons and setIcons[i], own[i]
+        local texture, mark = setIcons and i <= limit and setIcons[i] or nil, own[i]
         if texture and not mark then
             mark = CreateMark(button)
             own[i] = mark
         end
         if texture then
+            SizeMark(mark, size)
             mark.icon:SetTexture(texture)
             mark.icon:ClearAllPoints()
-            mark.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -INSET - (i - 1) * SPACING,
-                stacked and ABOVE_COUNT or INSET)
+            local left, up = i == 2 and size + GAP or 0, i == 3 and size + GAP or 0
+            mark.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -INSET - left,
+                (stacked and ABOVE_COUNT or INSET) + up)
         end
         for _, part in ipairs(mark and mark.parts or {}) do part:SetShown(texture ~= nil) end
     end
@@ -125,22 +143,25 @@ local bankFrame = rawget(_G, "BankFrame")
 local bank = bankFrame and bankFrame.BankPanel
 windows[#windows + 1] = bank
 
-local function MarkSlot(button, bagID, slot)
-    local bag = icons[bagID]
-    MarkButton(button, bag and bag[slot])
+-- Turned off (on is false), the button is still gone over, to take away icons
+-- drawn before.
+local function MarkSlot(button, bagID, slot, on)
+    local bag = on and icons[bagID]
+    MarkButton(button, bag and bag[slot] or nil)
 end
 
 local function MarkWindows()
     if stale then ReadSets() end
+    local db = ns.DB()
     for _, window in ipairs(windows) do
         if window:IsVisible() and window.EnumerateValidItems then
             if window == bank then
                 for button in window:EnumerateValidItems() do
-                    MarkSlot(button, button:GetBankTabID(), button:GetContainerSlotID())
+                    MarkSlot(button, button:GetBankTabID(), button:GetContainerSlotID(), db.bankIcons)
                 end
             else
                 for _, button in window:EnumerateValidItems() do
-                    MarkSlot(button, button:GetBagID(), button:GetID())
+                    MarkSlot(button, button:GetBagID(), button:GetID(), db.bagIcons)
                 end
             end
         end
