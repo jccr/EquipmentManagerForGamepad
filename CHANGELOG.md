@@ -1,9 +1,27 @@
 # Changelog
 
+## 1.2.0
+
+### Changed
+
+- **Set icons moved to their own addon.** The icons on your bag and bank
+  items, and their options, are now in
+  [Equipment Set Icons](https://github.com/jccr/EquipmentSetIcons). Install it
+  to keep them. It also makes set items glow, and it works with the mouse UI
+  too. If you changed the icon options, set them again there.
+- Everything else works as before, and there are no settings again.
+
 ## 1.1.0
 
 ### New
 
+- **Set icons in your bags and bank.** Gear that belongs to one of your sets
+  shows that set's icon in its bottom right corner, so you can tell at a
+  glance what not to sell. An item in several sets shows the first two in
+  the list.
+- **Options** for those icons, in Options > AddOns: show them in your bags,
+  your bank, both or neither, up to three per item, and how big. They apply
+  to all your characters.
 - **More menu.** Press **View** on a set to open it:
   - **Change its name and icon**, in the game's own window. Your gear in the
     set stays as it is.

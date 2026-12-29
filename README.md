@@ -27,6 +27,9 @@ as of the current Gamepad beta support.
 > [!TIP]
 > Playing as a Shaman? I made the Totem Bar work for the gamepad too:
 > [Totem Bar for Gamepad](https://github.com/jccr/TotemBarForGamepad)
+>
+> Want to see which items in your bags and bank belong to your sets?
+> [Equipment Set Icons](https://github.com/jccr/EquipmentSetIcons) marks them.
 
 ## Controls
 
