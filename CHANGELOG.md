@@ -4,13 +4,6 @@
 
 ### New
 
-- **Set icons in your bags and bank.** Gear that belongs to one of your sets
-  shows that set's icon in its bottom right corner, so you can tell at a
-  glance what not to sell. An item in several sets shows the first two in
-  the list.
-- **Options** for those icons, in Options > AddOns: show them in your bags,
-  your bank, both or neither, up to three per item, and how big. They apply
-  to all your characters.
 - **More menu.** Press **View** on a set to open it:
   - **Change its name and icon**, in the game's own window. Your gear in the
     set stays as it is.

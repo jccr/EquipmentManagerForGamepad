@@ -23,7 +23,6 @@ as of the current Gamepad beta support.
 - ✨ Create, edit, delete sets, icons included, with full gamepad controls.
 - 🧩 It just works. Built right into the Character window, with no setup,
   commands, macros or minimap icon needed.
-- 🎒 Your sets' icons on their items in your bags and bank.
 
 > [!TIP]
 > Playing as a Shaman? I made the Totem Bar work for the gamepad too:
@@ -53,20 +52,6 @@ Manager tab.
 ![Y Equipment Manager, shown under the Character window's right side](docs/images/4-y-shortcut-to-equipment-manager.jpg)
 
 The mouse works as usual.
-
-## Options
-
-In **Options > AddOns > Equipment Manager for Gamepad**, choose how the set
-icons on your items look:
-
-| Option | What it does |
-| --- | --- |
-| Bags | Show them in your bags |
-| Bank | Show them in your bank |
-| # of Icons | Up to three on an item that's in several sets (two at first) |
-| Icon Size | How big they are |
-
-They apply to all your characters.
 
 ## Development
 

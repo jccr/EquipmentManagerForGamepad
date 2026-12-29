@@ -3,7 +3,6 @@
 ## Notes: Fills the empty Equipment Manager tab in the Gamepad UI. Equip, save, bind, create and delete sets with the gamepad.
 ## Author: jccr
 ## Version: 1.1.0
-## SavedVariables: EquipmentManagerForGamepadDB
 ## IconTexture: Interface\AddOns\EquipmentManagerForGamepad\Media\Logo
 
 # Embedded library (from TotemBarForGamepad; FocusNav and BindPrompt extended here)
@@ -18,6 +17,4 @@ SetList.lua
 Docked.lua
 MoreMenu.lua
 Popup.lua
-BagIcons.lua
-Settings.lua
 Events.lua

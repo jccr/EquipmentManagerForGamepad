@@ -1,13 +1,11 @@
-local addonName, ns = ...
+local _, ns = ...
 
 -- ---------------------------------------------------------------------------
 -- Game events
 -- ---------------------------------------------------------------------------
 
--- Redraws the list while it's shown (it fills itself when it opens), and the
--- set icons in the bags.
+-- Redraws the list while it's shown (it fills itself when it opens).
 function ns.Refresh()
-    ns.RefreshBagIcons()
     ns.RefreshDocked()
 end
 
@@ -33,21 +31,12 @@ ns.QueueRefresh = QueueRefresh
 -- One handler per event; the frame registers every event listed here.
 local on = {}
 
--- The saved settings exist from here on.
-function on.ADDON_LOADED(name)
-    if name ~= addonName then return end
-    ns.LoadSettings()
-    ns.RegisterOptions()
-    ns.RefreshBagIcons()
-end
-
 -- Sets saved, renamed or deleted; a swap done; gear moved (the tick, and the
 -- red name for missing items).
 on.EQUIPMENT_SETS_CHANGED = QueueRefresh
 on.EQUIPMENT_SWAP_FINISHED = QueueRefresh
 on.PLAYER_EQUIPMENT_CHANGED = QueueRefresh
 on.BAG_UPDATE = QueueRefresh
-on.PLAYERBANKSLOTS_CHANGED = QueueRefresh
 
 local events = CreateFrame("Frame")
 for event in pairs(on) do

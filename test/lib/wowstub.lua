@@ -112,8 +112,8 @@ function Settings.RegisterVerticalLayoutCategory(name)
     return { GetID = function() return 7 end, name = name }, { AddInitializer = function(_, i) CONTROLS[#CONTROLS + 1] = { kind = i.header and "header" or i.keybinding and "keybinding" or "button", init = i } end }
 end
 SETTINGS = {}
-function Settings.RegisterProxySetting(_, var, _, name, _, get, set)
-    local setting = { var = var, name = name, GetValue = get, SetValue = function(_, v) set(v) end }
+function Settings.RegisterProxySetting(_, var, _, _, _, get, set)
+    local setting = { var = var, GetValue = get, SetValue = function(_, v) set(v) end }
     SETTINGS[var] = setting
     return setting
 end
@@ -154,7 +154,6 @@ function Widget:GetName() return self.name end
 function Widget:GetStringWidth() return 100 end
 function Widget:GetStringHeight() return 40 end
 function Widget:SetHeight(h) self.height = h end
-function Widget:SetSize(w, h) self.width, self.height = w, h end
 function Widget:GetHeight() return self.height or 0 end
 for _, e in ipairs({ "EQUIPMENT_SETS_CHANGED", "EQUIPMENT_SWAP_FINISHED", "PLAYER_EQUIPMENT_CHANGED", "BAG_UPDATE",
     "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_ACTIVE_CHANGED" }) do KNOWN_EVENTS[e] = true end
@@ -414,53 +413,5 @@ function Widget:GetTexCoord() return 0, 0, 0, 1, 1, 0, 1, 1 end
 function Widget:GetVertexColor() return 1, 1, 1, 1 end
 function Widget:GetBlendMode() return "BLEND" end
 function Widget:GetDrawLayer() return "ARTWORK", 0 end
-
--- Bags: the combined bag window, its buttons standing for (bag, slot). A
--- set's `locations` are packed as the client packs them.
-ITEM_INVENTORY_LOCATION_PLAYER, ITEM_INVENTORY_LOCATION_BAGS, ITEM_INVENTORY_LOCATION_BANK = 0x100000, 0x200000, 0x400000
-function BagLocation(bag, slot) return 0x300000 + bag * 256 + slot end
-function EquipmentManager_GetLocationData(location)
-    local data = {}
-    if location < 0 then return data end
-    data.isPlayer = location & 0x100000 ~= 0
-    data.isBags = location & 0x200000 ~= 0
-    data.isBank = location & 0x400000 ~= 0
-    data.slot = location & 0xFF
-    if data.isBags then data.bag = ((location & 0xFFFFF) >> 8) + (data.isBank and 5 or 0) end
-    return data
-end
-C_EquipmentSet.GetItemLocations = function(id)
-    for _, s in ipairs(SETS) do if s.id == id then return s.locations end end
-end
-function BagButton(bag, slot)
-    local button = CreateFrame("Button")
-    button.Count = New("FontString")
-    button.Count.shown = false
-    function button:GetBagID() return bag end
-    function button:GetID() return slot end
-    function button:MoveTo(b, s) bag, slot = b, s end
-    return button
-end
-ContainerFrameCombinedBags = CreateFrame("Frame", "ContainerFrameCombinedBags")
-ContainerFrameCombinedBags.shown = false
-ContainerFrameCombinedBags.Items = {}
-function ContainerFrameCombinedBags:EnumerateValidItems() return ipairs(self.Items) end
--- The bank: bags 6 and up, its buttons listed from a pool (button first). The
--- panel stays shown inside the closed window (BANK_OPEN says which).
-function BankLocation(bag, slot) return 0x600000 + (bag - 5) * 256 + slot end
-function BankButton(bag, slot)
-    local button = CreateFrame("Button")
-    button.Count = New("FontString")
-    button.Count.shown = false
-    function button:GetBankTabID() return bag end
-    function button:GetContainerSlotID() return slot end
-    return button
-end
-BANK_OPEN = false
-BankFrame = CreateFrame("Frame", "BankFrame")
-BankFrame.BankPanel = CreateFrame("Frame")
-BankFrame.BankPanel.pool = {}
-function BankFrame.BankPanel:IsVisible() return BANK_OPEN end
-function BankFrame.BankPanel:EnumerateValidItems() return pairs(self.pool) end
 
 function Widget:HighlightText() self.highlighted = true end

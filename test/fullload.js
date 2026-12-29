@@ -39,19 +39,16 @@ function load({ L, check, run }, before) {
 // A name that isn't there would quietly stay English in every language.
 const GAME_STRINGS = [
   'ACTION_LABEL_CHANGE_NAME_AND_ICON_FOR_SET', 'ACTION_LABEL_DELETE_SET',
-  'ACTION_LABEL_SELECT', 'BACK', 'BANK',
+  'ACTION_LABEL_SELECT', 'BACK',
   'CANCEL', 'CLOSE',
   'COMMUNITIES_CREATE', 'COMMUNITIES_CREATE_DIALOG_ICON_SELECTION_BUTTON',
   'CONFIRM_DELETE_EQUIPMENT_SET', 'CONFIRM_SAVE_EQUIPMENT_SET',
   'CONTEXT_ACTION_LABEL_BIND_TO_GAMEPAD_ACTION_BAR', 'CONTEXT_ACTION_LABEL_MORE_ACTIONS',
-  'EMBLEM_SYMBOL', 'EQUIPMENT_SETS',
   'EQUIPMENT_SETS_CANT_RENAME', 'EQUIPMENT_SETS_TOO_MANY',
   'EQUIPSET_EQUIP', 'ERR_CLIENT_LOCKED_OUT',
   'ERR_INTERNAL_ERROR', 'ERR_NOT_IN_COMBAT',
   'FRAME_ACTION_CHANGE_PAGE', 'GAMEPAD_BIND_FAILURE_GENERIC_FAIL',
   'GAMEPAD_BIND_FAILURE_INVALID_STANDARD_SLOT', 'GAMEPAD_EDIT_FRAME_BIND_INFO_FRAME_BIND_INSTRUCTION',
-  'HUD_EDIT_MODE_BAGS_LABEL', 'HUD_EDIT_MODE_SETTING_ACTION_BAR_ICON_SIZE',
-  'HUD_EDIT_MODE_SETTING_ACTION_BAR_NUM_ICONS',
   'NO',
   'PAPERDOLL_EQUIPMENTMANAGER', 'PAPERDOLL_NEWEQUIPMENTSET',
   'PROMPT_TOGGLE_CATEGORY', 'SAVE',
@@ -65,7 +62,7 @@ for (const f of files) {
 
 // Another language: every string reads <NAME>, so any English left shows.
 const t = newState();
-load(t, GAME_STRINGS.map(n => `${n} = "<${n}>${/^CONFIRM_|^EQUIPMENT_SETS$/.test(n) ? ' %s' : ''}"`).join('\n'));
+load(t, GAME_STRINGS.map(n => `${n} = "<${n}>${/^CONFIRM_/.test(n) ? ' %s' : ''}"`).join('\n'));
 t.run(`
 local function check(what, text)
   local rest = tostring(text):gsub("<[A-Z_0-9]+>", ""):gsub("Tank", "")
@@ -113,12 +110,6 @@ Frame()
 check("new set window footer", NS.popupNav.legend.text:GetText())
 Press("PAD4")
 check("name taken", MESSAGES[#MESSAGES])
-for _, f in ipairs(FRAMES) do
-  if f.events.EQUIPMENT_SWAP_FINISHED then f.scripts.OnEvent(f, "ADDON_LOADED", "EquipmentManagerForGamepad") end
-end
-for _, control in ipairs(CONTROLS) do
-  check("options " .. control.kind, control.setting and control.setting.name or control.init.header)
-end
 `, 'language');
 
 const s = newState();
@@ -162,22 +153,8 @@ end
 local function OpenTab() CHARACTER_TAB_OPEN = true; Frame() end
 local function CloseTab() CHARACTER_TAB_OPEN = false; Frame() end
 
--- The options page waits for the addon's own saved settings.
-ev("ADDON_LOADED", "SomeOtherAddon")
-expect("another addon loading: no options page yet", #CONTROLS, 0)
-EquipmentManagerForGamepadDB = { bankIcons = false, iconSize = 99, maxIcons = "two" }
-ev("ADDON_LOADED", "EquipmentManagerForGamepad")
-local kinds = {}
-for i, control in ipairs(CONTROLS) do kinds[i] = control.kind end
-expect("options page: no dropdowns (they taint)", table.concat(kinds, ","), "header,checkbox,checkbox,slider,slider")
-local function Option(key) return SETTINGS["EQUIPMENTMANAGERFORGAMEPAD_" .. key] end
-expect("options: a saved choice is kept", Option("bankIcons"):GetValue(), false)
-expect("options: a missing one is the default", Option("bagIcons"):GetValue(), true)
-expect("options: unusable ones too", Option("iconSize"):GetValue() .. "," .. Option("maxIcons"):GetValue(), "12,2")
-Option("bankIcons"):SetValue(true)
-expect("options: a change is saved", EquipmentManagerForGamepadDB.bankIcons, true)
-
--- No key binding or window of its own.
+-- No settings, key binding or window of its own.
+expect("no options page", #CONTROLS, 0)
 expect("no window", rawget(_G, "EquipmentManagerForGamepadWindow"), nil)
 expect("no toggle binding target", rawget(_G, "EquipmentManagerForGamepadToggle"), nil)
 
@@ -845,79 +822,6 @@ Frame()
 expect("no sets: takes the gamepad on open, on New Set", DF:IsShown() and DL.nav.index == DL.newItem, true)
 CHARACTER_TAB_OPEN = false
 Frame()
-
--- Set icons in the bags.
-local bags = ContainerFrameCombinedBags
-local tankOnly, shared, plain, thrown = BagButton(0, 3), BagButton(4, 12), BagButton(0, 4), BagButton(1, 1)
-bags.Items = { tankOnly, shared, plain, thrown }
-thrown.Count.shown = true
-local function BagIcon(button, which)
-  local mark = NS.bagMarks[button] and NS.bagMarks[button][which or 1]
-  return mark and mark.icon:IsShown() and mark.icon:GetTexture() or nil
-end
-SETS = {
-  { id = 11, name = "Tank", icon = 501, locations = { [1] = BagLocation(0, 3), [2] = BagLocation(4, 12), [3] = 1, [4] = -1, [5] = 0x100005 } },
-  { id = 12, name = "Healing", icon = 502, locations = { [2] = BagLocation(4, 12), [18] = BagLocation(1, 1) } },
-  { id = 13, name = "Fishing", icon = 503, locations = { [2] = BagLocation(4, 12) } },
-}
-ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame()
-expect("bags closed: nothing drawn", next(NS.bagMarks), nil)
-bags:Show(); Frame(0.01)
-expect("bags: marked the moment they open", BagIcon(tankOnly), 501)
-expect("bags: an item in three sets shows the first two", BagIcon(shared) .. "," .. BagIcon(shared, 2) .. "," .. #NS.bagMarks[shared], "501,502,2")
-expect("bags: side by side", NS.bagMarks[shared][1].icon.point[4] .. "," .. NS.bagMarks[shared][2].icon.point[4], "-3,-17")
-expect("bags: one set, one icon", BagIcon(tankOnly, 2), nil)
-expect("bags: other items have none", BagIcon(plain), nil)
-expect("bags: bottom right corner", NS.bagMarks[tankOnly][1].icon.point[5], 3)
-expect("bags: above a quantity", BagIcon(thrown) == 502 and NS.bagMarks[thrown][1].icon.point[5], 16)
-expect("bags: no child frames on Blizzard's buttons", tankOnly.children, nil)
--- The options act on open bags at once.
-Option("maxIcons"):SetValue(1); Frame(0.01)
-expect("options: one icon", BagIcon(shared) == 501 and BagIcon(shared, 2), nil)
-Option("maxIcons"):SetValue(3); Frame(0.01)
-local third = NS.bagMarks[shared][3].icon.point
-expect("options: three icons, the third above the first", BagIcon(shared, 3) .. "," .. third[4] .. "," .. third[5], "503,-3,17")
-shared.Count.shown = true; Frame()
-expect("options: no room for a third above a quantity", BagIcon(shared, 2) == 502 and BagIcon(shared, 3), nil)
-shared.Count.shown = false
-Option("maxIcons"):SetValue(2); Option("iconSize"):SetValue(16); Frame(0.01)
-expect("options: two again, and bigger", BagIcon(shared, 2) .. "," .. NS.bagMarks[shared][2].icon.width .. "," .. NS.bagMarks[shared][2].icon.point[4], "502,16,-21")
-expect("options: the third is gone", BagIcon(shared, 3), nil)
-Option("iconSize"):SetValue(12)
-Option("bagIcons"):SetValue(false); Frame(0.01)
-expect("options: off in the bags", BagIcon(tankOnly) or BagIcon(shared) or BagIcon(shared, 2), nil)
-Option("bagIcons"):SetValue(true); Frame(0.01)
-expect("options: on again", BagIcon(tankOnly), 501)
-plain:MoveTo(0, 3); tankOnly:MoveTo(0, 4); Frame()
-expect("bags: a reused button is marked for its new slot", BagIcon(plain), 501)
-expect("bags: and unmarked for its old one", BagIcon(tankOnly), nil)
-SETS[1].locations[1] = 0x100001
-ev("BAG_UPDATE"); NextFrame(); Frame(0.01)
-expect("bags: an item put on loses it", BagIcon(plain), nil)
-table.remove(SETS, 1); table.remove(SETS, 2)
-ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame(0.01)
-expect("bags: down to one set, the second icon goes", BagIcon(shared) == 502 and BagIcon(shared, 2), nil)
-SETS = {}
-ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame(0.01)
-expect("bags: a deleted set's icons go", BagIcon(shared) or BagIcon(shared, 2), nil)
-bags:Hide()
-
--- And in the bank, with the bags closed.
-local banked, other = BankButton(6, 20), BankButton(7, 20)
-BankFrame.BankPanel.pool = { [banked] = true, [other] = true }
-SETS = { { id = 11, name = "Tank", icon = 501, locations = { [1] = BankLocation(6, 20), [2] = BagLocation(1, 20) } } }
-ev("EQUIPMENT_SETS_CHANGED"); NextFrame(); Frame()
-expect("bank closed: nothing drawn", NS.bagMarks[banked], nil)
-BANK_OPEN = true; Frame(0.01)
-expect("bank: marked the moment it opens", BagIcon(banked), 501)
-expect("bank: same slot of another bag isn't", BagIcon(other), nil)
-Option("bagIcons"):SetValue(false); Frame(0.01)
-expect("options: the bank doesn't follow the bags", BagIcon(banked), 501)
-Option("bagIcons"):SetValue(true); Option("bankIcons"):SetValue(false); Frame(0.01)
-expect("options: off in the bank", BagIcon(banked), nil)
-Option("bankIcons"):SetValue(true)
-BANK_OPEN = false
-SETS = {}
 
 -- Slash commands.
 expect("no slash command", SlashCmdList.EQUIPMENTMANAGERFORGAMEPAD, nil)
